@@ -15,6 +15,12 @@ const { spawn, spawnSync } = require('child_process');
 
 const PORT = +process.env.PORT || 8765;
 const PAGE = path.join(__dirname, 'index.html');
+// KaTeX and math.js from node_modules when installed, so the page works offline (and in the app).
+const VENDOR = {
+  katex: {dir: path.join(__dirname, 'node_modules', 'katex', 'dist'), cdn: 'https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/'},
+  mathjs: {dir: path.join(__dirname, 'node_modules', 'mathjs', 'lib', 'browser'), cdn: 'https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/'},
+};
+const MIME = {'.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.map': 'application/json'};
 const PROJECTS_DIR = path.resolve(process.env.PROJECTS_DIR || path.join(__dirname, 'projects'));
 const MCP_CONFIG = path.resolve(process.env.MCP_CONFIG || path.join(__dirname, 'mcp.json'));
 const LEAN_DIR = path.resolve(process.env.LEAN_DIR || path.join(__dirname, 'lean'));
@@ -554,8 +560,16 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (!sameOrigin(req)) { res.writeHead(403).end(); return; }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
-    res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
-    fs.createReadStream(PAGE).pipe(res); return;
+    let html = fs.readFileSync(PAGE, 'utf8');
+    for (const [name, v] of Object.entries(VENDOR)) if (fs.existsSync(v.dir)) html = html.split(v.cdn).join(`/vendor/${name}/`);
+    res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}).end(html); return;
+  }
+  const vm = req.method === 'GET' && url.pathname.match(/^\/vendor\/(katex|mathjs)\/(.+)$/);
+  if (vm) {
+    const base = VENDOR[vm[1]].dir, file = path.resolve(base, decodeURIComponent(vm[2]));
+    if (!file.startsWith(base + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) { res.writeHead(404).end(); return; }
+    res.writeHead(200, {'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'max-age=86400'});
+    fs.createReadStream(file).pipe(res); return;
   }
   if (req.method === 'GET' && url.pathname === '/api/health') { json(res, 200, {ok: true, projects: true, models: true, lean: hasLean()}); return; }
   if (req.method === 'GET' && url.pathname === '/api/mcp') {

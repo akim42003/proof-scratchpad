@@ -17,10 +17,24 @@ set aside; version 1 is typed LaTeX.
 ## Layout
 
 - `index.html`: the whole app in one self-contained file (markup, CSS, script).
+- `app/`: the Electron app. `main.js` starts `server.js` (Electron's binary run
+  as Node, in its own process group so quitting kills claude, Lean and MCP
+  children), takes PATH from the login shell (Dock launches get a bare PATH),
+  uses port 8766 (8765 stays free for `node server.js`), and opens one window.
+  `package.js` writes `app/paths.json` (the repo's projects/, lean/, mcp.json,
+  git-ignored) and runs @electron/packager with `asar: false`, ignoring the big
+  folders. Server log: ~/Library/Application Support/Proof Scratchpad/server.log.
+  The icon is \mathfrak{P} in KaTeX's Fraktur font, cream on the app's ink color:
+  `app/icon.png` (1024 px, rendered from HTML) and `app/icon.icns` (via `iconutil`).
+  The app and a browser tab on `node server.js` share the projects folder but
+  not live sync, so edit a project in one place at a time.
 - `server.js`: optional local host. Serves the page, answers Claude requests
   through the Claude Code CLI, and manages the context folder. Node only, no
   dependencies.
-- No build step and no automated tests. KaTeX 0.16.9 loads from cdnjs, math.js 12.4.1 from jsDelivr.
+- No build step for the page and no automated tests. `package.json` holds
+  KaTeX and math.js (served at `/vendor/…` by the server, which rewrites the
+  CDN links in the page it serves; the file keeps them for the artifact) and
+  Electron for the app. KaTeX 0.16.9 loads from cdnjs, math.js 12.4.1 from jsDelivr.
 
 ## The platform dependency (read this first)
 

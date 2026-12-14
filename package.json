@@ -1,0 +1,21 @@
+{
+  "name": "proof-scratchpad",
+  "productName": "Proof Scratchpad",
+  "version": "0.2.0",
+  "private": true,
+  "description": "LaTeX scratch sheet where Claude writes and checks the next step",
+  "main": "app/main.js",
+  "scripts": {
+    "start": "node server.js",
+    "app": "electron .",
+    "package": "node app/package.js"
+  },
+  "dependencies": {
+    "katex": "0.16.9",
+    "mathjs": "12.4.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.7.0"
+  }
+}

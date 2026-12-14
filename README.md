@@ -16,6 +16,14 @@ to Claude Code once and run the local server:
 
 Then open http://127.0.0.1:8765/.
 
+**As an app.** `npm install`, then `npm run app` runs it in its own window, or
+`npm run package` builds `dist/Proof Scratchpad-darwin-arm64/Proof Scratchpad.app`
+(drag it to Applications). The app starts the server itself, keeps its own
+storage apart from your browser, works offline (KaTeX and math.js are bundled),
+and uses this repo's `projects/`, `lean/` and `mcp.json`, so rebuild it if the
+repo moves. Quitting it stops everything it started. File → Open Server Log
+shows what the server printed.
+
 Work is kept in **projects**. Pick one from the menu next to the title, or
 choose New project… or Rename this project… there. Each project is a folder
 under `./projects` with its sheet (`sheet.json`, saved as you type) and its

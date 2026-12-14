@@ -454,7 +454,7 @@ function parseSource(s) {
 function addText(box, t) {
   t.split(/\n[ \t]*\n/).forEach((p, k) => {
     if (k) box.append(el('span', 'par'));
-    const re = /\\(textbf|emph|textit)\{([^{}]*)\}|\\\\|\\([$%&#_{}])|~/g; let last = 0, m;
+    const re = /\\(textbf|emph|textit)\{([^{}]*)\}|\\\\|\\([$%&#_{} ])|~/g; let last = 0, m;
     while ((m = re.exec(p))) {
       box.append(p.slice(last, m.index)); last = re.lastIndex;
       if (m[1]) box.append(el(m[1] === 'textbf' ? 'strong' : 'em', '', m[2]));

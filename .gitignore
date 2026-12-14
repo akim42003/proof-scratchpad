@@ -3,4 +3,6 @@ projects/
 context/
 lean/
 mcp.json
+dist/
+app/paths.json
 .DS_Store
