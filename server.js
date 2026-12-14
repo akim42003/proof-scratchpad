@@ -6,6 +6,9 @@
 // files, Claude may read them with the Read tool while it works on a step.
 // Instead of Claude, the page can choose another model: an Ollama server or any OpenAI-compatible
 // server, at any address. This server makes those calls too, so the browser needs no CORS access.
+// Those models can use tools from MCP servers listed in mcp.json (web search, PDF reading, …).
+// Lean: with a Lean + Mathlib workspace in ./lean (or LEAN_DIR), Claude Code can formalize the sheet;
+// the file lands in projects/<name>/formal/ and this server compiles it itself to report the status.
 'use strict';
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
 const { spawn } = require('child_process');
@@ -13,6 +16,10 @@ const { spawn } = require('child_process');
 const PORT = +process.env.PORT || 8765;
 const PAGE = path.join(__dirname, 'index.html');
 const PROJECTS_DIR = path.resolve(process.env.PROJECTS_DIR || path.join(__dirname, 'projects'));
+const MCP_CONFIG = path.resolve(process.env.MCP_CONFIG || path.join(__dirname, 'mcp.json'));
+const LEAN_DIR = path.resolve(process.env.LEAN_DIR || path.join(__dirname, 'lean'));
+const LEAN_CHECK = path.join(LEAN_DIR, 'check.sh');
+const hasLean = () => fs.existsSync(path.join(LEAN_DIR, 'lakefile.toml')) || fs.existsSync(path.join(LEAN_DIR, 'lakefile.lean'));
 const TIERS = {quick: ['--model', 'sonnet', '--effort', 'low'], default: ['--model', 'opus', '--effort', 'high']};
 const SYSTEM = 'Reply exactly in the format the message asks for, with nothing before or after it.';
 
@@ -143,6 +150,69 @@ function sample(req, res, prompt, tier, project) {
   child.stdin.end(prompt);
 }
 
+/* ---------- MCP: tools for other models ---------- */
+// A small stdio MCP client: newline-delimited JSON-RPC. Servers start on first use and stay up.
+const mcpServers = new Map();   // name -> {proc, tools, pending, nextId, buf, error}
+function mcpConfig() {
+  try { const c = JSON.parse(fs.readFileSync(MCP_CONFIG, 'utf8')); return c && typeof c.mcpServers === 'object' ? c.mcpServers : {}; } catch (e) { return {}; }
+}
+function mcpStart(name, cfg) {
+  return new Promise(resolve => {
+    const srv = {tools: [], pending: new Map(), nextId: 1, buf: '', error: ''};
+    mcpServers.set(name, srv);
+    try { srv.proc = spawn(cfg.command, cfg.args || [], {env: Object.assign({}, process.env, cfg.env || {}), stdio: ['pipe', 'pipe', 'pipe']}); }
+    catch (e) { srv.error = e.message; resolve(srv); return; }
+    const fail = msg => { srv.error = msg; for (const p of srv.pending.values()) p.reject(new Error(msg)); srv.pending.clear(); mcpServers.delete(name); resolve(srv); };
+    srv.proc.on('error', e => fail(e.code === 'ENOENT' ? `${cfg.command} not found` : e.message));
+    srv.proc.on('exit', code => fail(`exited with code ${code}`));
+    srv.proc.stderr.on('data', () => {});
+    srv.proc.stdout.on('data', c => {
+      srv.buf += c;
+      for (let k; (k = srv.buf.indexOf('\n')) >= 0;) {
+        const line = srv.buf.slice(0, k).trim(); srv.buf = srv.buf.slice(k + 1);
+        let m; try { m = JSON.parse(line); } catch (e) { continue; }
+        const p = m.id != null && srv.pending.get(m.id);
+        if (p) { srv.pending.delete(m.id); m.error ? p.reject(new Error(m.error.message || 'MCP error')) : p.resolve(m.result); }
+      }
+    });
+    srv.request = (method, params, ms = 60000) => new Promise((res2, rej) => {
+      const id = srv.nextId++;
+      const timer = setTimeout(() => { srv.pending.delete(id); rej(new Error(`${method} timed out`)); }, ms);
+      srv.pending.set(id, {resolve: v => { clearTimeout(timer); res2(v); }, reject: e => { clearTimeout(timer); rej(e); }});
+      srv.proc.stdin.write(JSON.stringify({jsonrpc: '2.0', id, method, params}) + '\n');
+    });
+    (async () => {
+      try {
+        await srv.request('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'proof-scratchpad', version: '0.1'}}, 120000);
+        srv.proc.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
+        srv.tools = ((await srv.request('tools/list', {})) || {}).tools || [];
+        resolve(srv);
+      } catch (e) { srv.error = e.message; try { srv.proc.kill(); } catch (e2) {} mcpServers.delete(name); resolve(srv); }
+    })();
+  });
+}
+// Every configured server's tools, named server__tool so names never clash.
+async function mcpTools() {
+  const cfg = mcpConfig(), out = [], errors = {};
+  await Promise.all(Object.entries(cfg).map(async ([name, c]) => {
+    if (!c || typeof c.command !== 'string') { errors[name] = 'only stdio servers (command, args) are supported'; return; }
+    const srv = mcpServers.get(name) || await mcpStart(name, c);
+    if (srv.error) { errors[name] = srv.error; return; }
+    for (const t of srv.tools) out.push({server: name, name: t.name, full: (name + '__' + t.name).replace(/[^\w-]/g, '_').slice(0, 64), description: t.description || '', schema: t.inputSchema || {type: 'object', properties: {}}});
+  }));
+  return {tools: out, errors};
+}
+async function mcpCall(tool, args) {
+  const srv = mcpServers.get(tool.server);
+  if (!srv || srv.error) return `Tool unavailable: ${(srv && srv.error) || 'server not running'}`;
+  try {
+    const r = await srv.request('tools/call', {name: tool.name, arguments: args || {}}, 120000);
+    const text = (r && Array.isArray(r.content) ? r.content : []).map(c => c.type === 'text' ? c.text : c.type === 'resource' && c.resource && c.resource.text ? c.resource.text : `[${c.type}]`).join('\n');
+    return (r && r.isError ? 'Tool error: ' : '') + (text || '(no output)');
+  } catch (e) { return `Tool error: ${e.message}`; }
+}
+process.on('exit', () => { for (const s2 of mcpServers.values()) try { s2.proc.kill(); } catch (e) {} });
+
 /* ---------- other models: Ollama or OpenAI-compatible ---------- */
 // Text files from the context folder go into the prompt (a local model cannot open files itself).
 const TEXT_EXT = /\.(tex|txt|md|markdown|bib|sty|cls|lean|v|thy|org|rst|json|csv)$/i;
@@ -158,7 +228,7 @@ function inlineContext(ctx) {
     budget -= t.length; out += `--- ${f.name} ---\n${t}\n`;
   }
   return `PROJECT FILES\nReference material for this project. Use its definitions, notation and earlier results where they bear on the task.\n${out}` +
-    (skipped.length ? `(Not included here: ${skipped.slice(0, 40).join(', ')}.)\n` : '') + '\n';
+    (skipped.length ? `Not included above, in the folder ${ctx}: ${skipped.slice(0, 40).join(', ')}. Open them with a tool if one can read them.\n` : '') + '\n';
 }
 function baseUrl(u) {
   let url; try { url = new URL(String(u).trim()); } catch (e) { return null; }
@@ -177,36 +247,91 @@ async function otherSample(req, res, prompt, b, project) {
   if (!base || !b.model) { finish({error: 'backend_error', message: 'Set a server address and a model in Model settings.'}); return; }
   const dir = projectDir(project);
   prompt = inlineContext(dir && path.join(dir, 'context')) + prompt;
-  const messages = [{role: 'system', content: SYSTEM}, {role: 'user', content: prompt}];
   const ollama = b.kind === 'ollama';
-  // Ollama's default context window is small; size it to the prompt (about 3 characters a token).
-  const numCtx = Math.min(32768, Math.max(8192, Math.ceil(prompt.length / 3 / 1024) * 1024 + 4096));
-  const body = ollama ? {model: b.model, messages, stream: true, options: {num_ctx: numCtx}} : {model: b.model, messages, stream: true};
+  const {tools} = b.tools === false ? {tools: []} : await mcpTools();
+  const system = SYSTEM + (tools.length ? ' You may call the available tools first, for example to search the web or read a PDF, when that would make the step more reliable; then give the reply.' : '');
+  const messages = [{role: 'system', content: system}, {role: 'user', content: prompt}];
+  const fnTools = tools.map(t => ({type: 'function', function: {name: t.full, description: t.description.slice(0, 1000), parameters: t.schema}}));
   const ctl = new AbortController();
   res.on('close', () => ctl.abort());  // the page pressed Stop
-  let r;
-  try { r = await fetch(base + (ollama ? '/api/chat' : '/v1/chat/completions'), {method: 'POST', headers: authHeaders(b), body: JSON.stringify(body), signal: ctl.signal}); }
-  catch (e) { if (!ctl.signal.aborted) finish({error: 'backend_unreachable', message: base}); return; }
-  if (!r.ok) { const t = await r.text().catch(() => ''); finish({error: 'backend_error', message: `${r.status} ${t.slice(0, 200)}`}); return; }
-  let raw = '', sent = 0, buf = '', truncated = false;
-  const push = piece => { raw += piece; const v = visible(raw); if (v.length > sent) { send({t: v.slice(sent)}); sent = v.length; } };
-  try {
-    const dec = new TextDecoder();
-    for await (const chunk of r.body) {
-      buf += dec.decode(chunk, {stream: true});
-      for (let k; (k = buf.indexOf('\n')) >= 0;) {
-        let line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
-        if (!ollama) { if (!line.startsWith('data:')) continue; line = line.slice(5).trim(); if (line === '[DONE]') continue; }
-        if (!line) continue;
-        let m; try { m = JSON.parse(line); } catch (e) { continue; }
-        if (m.error) { finish({error: 'backend_error', message: String(m.error.message || m.error).slice(0, 200)}); return; }
-        if (ollama) { if (m.message && m.message.content) push(m.message.content); if (m.done && m.done_reason === 'length') truncated = true; }
-        else { const c = m.choices && m.choices[0]; if (c && c.delta && c.delta.content) push(c.delta.content); if (c && c.finish_reason === 'length') truncated = true; }
-      }
+  let useTools = fnTools.length > 0;
+  for (let round = 0; round < 8; round++) {
+    // Ollama's default context window is small; size it to the conversation (about 3 characters a token).
+    const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
+    const numCtx = Math.min(32768, Math.max(8192, Math.ceil(chars / 3 / 1024) * 1024 + 4096));
+    const body = {model: b.model, messages, stream: true};
+    if (ollama) body.options = {num_ctx: numCtx};
+    // Offered tools, Ollama drops tokens it holds back while watching for a tool call ("LATEX:" came
+    // out as "LATE"), so those requests are not streamed. The last round must answer, without tools.
+    if (useTools && round < 7) { body.tools = fnTools; body.stream = false; }
+    let r;
+    try { r = await fetch(base + (ollama ? '/api/chat' : '/v1/chat/completions'), {method: 'POST', headers: authHeaders(b), body: JSON.stringify(body), signal: ctl.signal}); }
+    catch (e) { if (!ctl.signal.aborted) finish({error: 'backend_unreachable', message: base}); return; }
+    if (!r.ok) {
+      const t = await r.text().catch(() => '');
+      // Models without tool support (deepseek-r1, …) get the request again without tools.
+      if (useTools && /tool/i.test(t)) { useTools = false; round--; continue; }
+      finish({error: 'backend_error', message: `${r.status} ${t.slice(0, 200)}`}); return;
     }
-  } catch (e) { if (ctl.signal.aborted) return; finish({error: 'backend_error', message: e.message}); return; }
-  finish({done: true, text: visible(raw), truncated});
+    let raw = '', sent = 0, buf = '', truncated = false;
+    const calls = [];   // {id, name, args (string or object)}
+    const push = piece => { raw += piece; const v = visible(raw); if (v.length > sent) { send({t: v.slice(sent)}); sent = v.length; } };
+    try {
+      if (!body.stream) {
+        const j = await r.json();
+        if (j.error) { finish({error: 'backend_error', message: String(j.error.message || j.error).slice(0, 200)}); return; }
+        const msg = ollama ? j.message || {} : (j.choices && j.choices[0] && j.choices[0].message) || {};
+        if (msg.content) push(msg.content);
+        for (const tc of msg.tool_calls || []) if (tc.function) calls.push({id: tc.id || '', name: tc.function.name, args: tc.function.arguments});
+        truncated = (ollama ? j.done_reason : j.choices && j.choices[0] && j.choices[0].finish_reason) === 'length';
+      } else {
+      const dec = new TextDecoder();
+      for await (const chunk of r.body) {
+        buf += dec.decode(chunk, {stream: true});
+        for (let k; (k = buf.indexOf('\n')) >= 0;) {
+          let line = buf.slice(0, k).trim(); buf = buf.slice(k + 1);
+          if (!ollama) { if (!line.startsWith('data:')) continue; line = line.slice(5).trim(); if (line === '[DONE]') continue; }
+          if (!line) continue;
+          let m; try { m = JSON.parse(line); } catch (e) { continue; }
+          if (m.error) { finish({error: 'backend_error', message: String(m.error.message || m.error).slice(0, 200)}); return; }
+          if (ollama) {
+            const msg = m.message || {};
+            if (msg.content) push(msg.content);
+            for (const tc of msg.tool_calls || []) if (tc.function) calls.push({id: '', name: tc.function.name, args: tc.function.arguments});
+            if (m.done && m.done_reason === 'length') truncated = true;
+          } else {
+            const c = m.choices && m.choices[0]; if (!c) continue;
+            if (c.delta && c.delta.content) push(c.delta.content);
+            for (const tc of (c.delta && c.delta.tool_calls) || []) {
+              // Streamed tool calls arrive in pieces, keyed by index.
+              const slot = calls[tc.index || 0] || (calls[tc.index || 0] = {id: '', name: '', args: ''});
+              if (tc.id) slot.id = tc.id;
+              if (tc.function && tc.function.name) slot.name += tc.function.name;
+              if (tc.function && tc.function.arguments) slot.args += tc.function.arguments;
+            }
+            if (c.finish_reason === 'length') truncated = true;
+          }
+        }
+      }
+      }
+    } catch (e) { if (ctl.signal.aborted) return; finish({error: 'backend_error', message: e.message}); return; }
+    const done = calls.filter(Boolean);
+    if (!done.length) { finish({done: true, text: visible(raw), truncated}); return; }
+    // Run the calls, hand the results back, and ask again.
+    messages.push(ollama
+      ? {role: 'assistant', content: raw, tool_calls: done.map(c => ({function: {name: c.name, arguments: typeof c.args === 'string' ? safeJson(c.args) : c.args}}))}
+      : {role: 'assistant', content: raw || null, tool_calls: done.map((c, i) => ({id: c.id || 'call_' + i, type: 'function', function: {name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args || {})}}))});
+    for (const [i, c] of done.entries()) {
+      const tool = tools.find(t => t.full === c.name), args = typeof c.args === 'string' ? safeJson(c.args) : (c.args || {});
+      send({step: tool ? `Using ${tool.name}${args.query ? ': ' + String(args.query).slice(0, 60) : ''}…` : `Unknown tool ${c.name}`});
+      const out = tool ? (await mcpCall(tool, args)).slice(0, 12000) : `There is no tool named ${c.name}.`;
+      messages.push(ollama ? {role: 'tool', content: out, tool_name: c.name} : {role: 'tool', tool_call_id: c.id || 'call_' + i, content: out});
+    }
+    send({reset: true});
+  }
+  finish({error: 'backend_error', message: 'The model kept calling tools without answering.'});
 }
+const safeJson = t => { try { return JSON.parse(t || '{}'); } catch (e) { return {}; } };
 async function listModels(b) {
   const base = baseUrl(b.url); if (!base) throw new Error('bad address');
   const ollama = b.kind === 'ollama';
@@ -214,6 +339,109 @@ async function listModels(b) {
   if (!r.ok) throw new Error(String(r.status));
   const j = await r.json();
   return ollama ? (j.models || []).map(m => m.name) : (j.data || []).map(m => m.id);
+}
+
+/* ---------- Lean ---------- */
+const attemptKey = a => typeof a === 'string' && /^[\w-]{1,64}$/.test(a) ? a : 'main';
+function leanCompile(file) {
+  return new Promise(resolve => {
+    const p = spawn(LEAN_CHECK, [file], {cwd: LEAN_DIR});
+    let out = '';
+    p.stdout.on('data', c => { out += c; }); p.stderr.on('data', c => { out += c; });
+    const timer = setTimeout(() => p.kill(), 5 * 60 * 1000);
+    p.on('error', e => { clearTimeout(timer); resolve({code: -1, out: e.message}); });
+    p.on('close', code => { clearTimeout(timer); resolve({code, out}); });
+  });
+}
+// Lean's own verdict on the file: errors, sorry, or proved. Steps are the `-- (k)` comments the
+// formalization marks each sheet line with.
+async function leanResult(file, extra) {
+  let code = '';
+  try { code = fs.readFileSync(file, 'utf8'); } catch (e) { return Object.assign({status: 'missing', code: '', messages: [], steps: []}, extra); }
+  const {out} = await leanCompile(file);
+  const messages = [];
+  for (const line of out.split('\n')) {
+    const m = line.match(/^.*?:(\d+):(\d+): (error|warning|info): ?(.*)$/);
+    if (m) messages.push({line: +m[1], col: +m[2], sev: m[3], text: m[4]});
+    else if (messages.length && line.trim()) messages[messages.length - 1].text += '\n' + line;
+  }
+  const errors = messages.filter(m => m.sev === 'error');
+  const sorry = messages.some(m => /declaration uses .sorry./.test(m.text)) || /\b(axiom|admit|sorryAx)\b/.test(code.replace(/--.*$/gm, ''));
+  const status = errors.length || !code.trim() ? 'error' : sorry ? 'sorry' : 'proved';
+  const src = code.split('\n'), marks = [];
+  src.forEach((t, i) => { const m = t.match(/--\s*\((\d+)\)/); if (m) marks.push({k: +m[1], from: i + 1}); });
+  const steps = marks.map((m, i) => {
+    const to = i + 1 < marks.length ? marks[i + 1].from - 1 : src.length;
+    const body = src.slice(m.from - 1, to).join('\n').replace(/--.*$/gm, '');
+    const bad = errors.some(e => e.line >= m.from && e.line <= to);
+    return {k: m.k, status: bad ? 'error' : /\bsorry\b/.test(body) ? 'sorry' : status === 'error' ? 'unchecked' : 'proved'};
+  });
+  return Object.assign({status, code, messages: messages.filter(m => m.sev !== 'info').slice(0, 40), steps, file, at: Date.now()}, extra);
+}
+function saveResult(formal, key, r) {
+  try { fs.writeFileSync(path.join(formal, key + '.json'), JSON.stringify(Object.assign({}, r, {code: undefined}), null, 1)); } catch (e) {}
+}
+function formalize(req, res, dir, body) {
+  res.writeHead(200, {'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store'});
+  const send = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+  const key = attemptKey(body.attempt), formal = path.join(dir, 'formal'), file = path.join(formal, key + '.lean');
+  fs.mkdirSync(formal, {recursive: true});
+  const sheet = (Array.isArray(body.lines) ? body.lines : []).filter(l => l && typeof l.tex === 'string' && l.tex.trim()).slice(0, 200)
+    .map(l => ({k: +l.k || 0, id: String(l.id || ''), tex: l.tex.slice(0, 4000)}));
+  const ctx = path.join(dir, 'context'), files = listContext(ctx);
+  const prompt = `The person is working out a proof on a scratch sheet, one LaTeX line per step. Formalize it in Lean 4 with Mathlib.
+
+SHEET
+${sheet.map(l => `(${l.k}) ${l.tex.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n')}
+${files.length ? `\nThe project's reference files (definitions, notation, earlier results) are in ${ctx}: ${files.slice(0, 60).map(f => f.name).join(', ')}. Read what bears on the sheet.\n` : ''}
+FILE
+Write the Lean file at ${file}${fs.existsSync(file) ? ' (an earlier formalization is there; reuse what still fits)' : ''}.
+Compile it with: ${LEAN_CHECK} ${file}
+A compile takes 5 to 40 seconds and prints nothing when the file checks; that command is the only one you can run. Specific imports are faster than \`import Mathlib\`.
+
+HOW
+- State one theorem named \`sheet\` that says exactly what the sheet sets out to prove. Never weaken or change the statement to make it easier. If the claim is ambiguous, take the most natural reading and say so in a comment above the theorem that starts with "-- Reading:".
+- Follow the sheet's own steps: each line that is a step becomes a \`have\` or a calc step, with a comment "-- (k)" naming the sheet line it formalizes. Lines that only set up notation need no step.
+- Mathlib renames things often, and your memory of it may be out of date. Look up imports, lemma names and tactics in the Mathlib source under ${LEAN_DIR}/.lake/packages/mathlib/Mathlib with Grep before relying on them.
+- Compile after each change and fix the errors. If a step will not close after a few honest tries, leave \`sorry\` in that step only and move on. Never use \`axiom\`, \`admit\` or \`native_decide\`.
+- Stop after at most 10 compiles.
+
+When done, reply with exactly these two lines:
+STATUS: proved or partial or failed
+NOTE: one or two plain sentences on what was formalized and which steps are still sorry.`;
+  const args = ['-p', '--model', 'opus', '--effort', 'high', '--tools', 'Read,Grep,Glob,Write,Edit,Bash',
+    '--allowedTools', 'Read', 'Grep', 'Glob', 'Write', 'Edit', `Bash(${LEAN_CHECK}:*)`,
+    '--add-dir', LEAN_DIR, dir, '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands',
+    '--no-session-persistence', '--system-prompt', 'You formalize informal mathematics in Lean 4 with Mathlib, carefully and honestly.',
+    '--output-format', 'stream-json', '--verbose'];
+  const child = spawn('claude', args, {cwd: formal, stdio: ['pipe', 'pipe', 'pipe']});
+  let buf = '', finished = false, note = '', compiles = 0;
+  const timer = setTimeout(() => { send({status: 'Stopped after 15 minutes.'}); child.kill(); }, 15 * 60 * 1000);
+  const finish = async extra => {
+    if (finished) return; finished = true; clearTimeout(timer);
+    send({status: 'Checking the result with Lean…'});
+    const r = await leanResult(file, Object.assign({note, sheet}, extra));
+    saveResult(formal, key, r);
+    send({done: true, result: r}); res.end();
+  };
+  child.on('error', e => finish({error: e.code === 'ENOENT' ? 'The claude command was not found.' : e.message}));
+  child.stdout.on('data', c => {
+    buf += c;
+    for (let k; (k = buf.indexOf('\n')) >= 0;) {
+      const line = buf.slice(0, k); buf = buf.slice(k + 1);
+      let m; try { m = JSON.parse(line); } catch (e) { continue; }
+      if (m.type === 'assistant' && m.message && Array.isArray(m.message.content)) for (const c of m.message.content) {
+        if (c.type !== 'tool_use') continue;
+        if (c.name === 'Bash') send({status: `Compiling (${++compiles})…`});
+        else if (c.name === 'Write' || c.name === 'Edit') send({status: 'Writing Lean…'});
+        else send({status: 'Looking things up in Mathlib…'});
+      }
+      if (m.type === 'result') { const t = String(m.result || ''); const n = t.match(/NOTE:\s*(.*)/); note = n ? n[1].trim() : t.slice(0, 300); }
+    }
+  });
+  child.on('close', () => finish({}));
+  res.on('close', () => { if (!finished) { finished = true; clearTimeout(timer); child.kill(); } });  // Stop
+  child.stdin.end(prompt);
 }
 
 /* ---------- routes ---------- */
@@ -246,6 +474,25 @@ async function projectRoute(req, res, url, name, part) {
       res.writeHead(204).end(); return;
     }
   }
+  if (part === 'lean') {
+    if (!hasLean()) { json(res, 404, {error: 'no_lean'}); return; }
+    const key = attemptKey(url.searchParams.get('attempt')), formal = path.join(dir, 'formal'), file = path.join(formal, key + '.lean');
+    if (req.method === 'GET') {  // the last result, without compiling again
+      let r = null; try { r = JSON.parse(fs.readFileSync(path.join(formal, key + '.json'), 'utf8')); } catch (e) {}
+      let code = ''; try { code = fs.readFileSync(file, 'utf8'); } catch (e) {}
+      json(res, 200, r ? Object.assign(r, {code}) : {status: 'none', code, file}); return;
+    }
+    if (req.method === 'POST' && url.searchParams.get('check')) {  // compile again, e.g. after editing the file by hand
+      let old = {}; try { old = JSON.parse(fs.readFileSync(path.join(formal, key + '.json'), 'utf8')); } catch (e) {}
+      const r = await leanResult(file, {note: old.note || '', sheet: old.sheet || []});
+      saveResult(formal, key, r);
+      json(res, 200, r); return;
+    }
+    if (req.method === 'POST') {
+      let body; try { body = JSON.parse((await readBody(req, 1024 * 1024)).toString('utf8')); } catch (e) { res.writeHead(400).end(); return; }
+      formalize(req, res, dir, Object.assign({}, body, {attempt: key})); return;
+    }
+  }
   if (part === 'context') {
     const ctx = path.join(dir, 'context');
     fs.mkdirSync(ctx, {recursive: true});
@@ -276,7 +523,11 @@ http.createServer(async (req, res) => {
     res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'});
     fs.createReadStream(PAGE).pipe(res); return;
   }
-  if (req.method === 'GET' && url.pathname === '/api/health') { json(res, 200, {ok: true, projects: true, models: true}); return; }
+  if (req.method === 'GET' && url.pathname === '/api/health') { json(res, 200, {ok: true, projects: true, models: true, lean: hasLean()}); return; }
+  if (req.method === 'GET' && url.pathname === '/api/mcp') {
+    const {tools, errors} = await mcpTools();
+    json(res, 200, {config: MCP_CONFIG, tools: tools.map(t => ({server: t.server, name: t.name})), errors}); return;
+  }
   if (req.method === 'POST' && url.pathname === '/api/models') {
     let b; try { b = JSON.parse((await readBody(req, 4096)).toString('utf8')); } catch (e) { res.writeHead(400).end(); return; }
     try { json(res, 200, {models: await listModels(b || {})}); } catch (e) { json(res, 502, {error: e.message}); }
@@ -293,7 +544,7 @@ http.createServer(async (req, res) => {
       json(res, 201, {name}); return;
     }
   }
-  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(sheet|context))?$/);
+  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(sheet|context|lean))?$/);
   if (m) { let name; try { name = decodeURIComponent(m[1]); } catch (e) { res.writeHead(400).end(); return; } await projectRoute(req, res, url, name, m[2]); return; }
   if (req.method === 'POST' && url.pathname === '/api/sample') {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415).end(); return; }

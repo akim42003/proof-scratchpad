@@ -1,4 +1,6 @@
 node_modules/
 projects/
 context/
+lean/
+mcp.json
 .DS_Store

@@ -44,6 +44,8 @@ button{cursor:pointer}
 .mrow{display:flex;gap:8px}
 .mrow input{flex:1;min-width:0}
 .mnote{margin:0;font-size:.75rem}
+.mtools{display:grid;gap:4px}
+.mtools > span:first-child{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:.875rem}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .sync{color:var(--muted);font-size:.8125rem;white-space:nowrap}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
@@ -68,6 +70,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
     </div>
     <button type="button" id="modelbtn" class="btn" hidden>Claude</button>
     <a id="flowbtn" class="btn" href="#flow">Flowchart</a>
+    <button type="button" id="leanbtn" class="btn" aria-expanded="false" aria-controls="leanp" hidden>Lean</button>
     <button type="button" id="ctxbtn" class="btn" aria-expanded="false" aria-controls="ctx" hidden>Context</button>
     <button type="button" id="copy" class="btn">Copy LaTeX</button>
     <button type="button" id="clear" class="btn">Clear</button>
@@ -79,6 +82,18 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .lede{margin:0 0 14px;color:var(--muted);font-size:.9375rem;max-width:65ch}
 .nw{white-space:nowrap}
+.leanbtns{display:flex;flex-wrap:wrap;gap:8px}
+.leanverdict{margin:0;font-size:.875rem}
+.leanverdict:empty{display:none}
+.leanverdict b.proved{color:var(--ok)}.leanverdict b.sorry{color:var(--warn)}.leanverdict b.error,.leanverdict b.missing{color:var(--bad)}
+.leanmsgs{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.leanmsgs:empty{display:none}
+.leanmsgs li{padding:6px 8px;border-left:3px solid var(--bad);background:var(--paper);border-radius:0 6px 6px 0;font:400 .75rem/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.leanmsgs li.warning{border-left-color:var(--warn)}
+.leancode{margin:0;max-height:26rem;overflow:auto;padding:10px 12px;background:var(--paper);border:1px solid var(--rule);border-radius:8px;font:400 .8125rem/1.5 var(--mono);white-space:pre;tab-size:2}
+.lbadge{position:absolute;right:48px;top:14px;font-size:.6875rem;font-weight:600;letter-spacing:.03em;padding:1px 7px;border-radius:999px;border:1px solid currentColor}
+.lbadge.proved{color:var(--ok)}.lbadge.sorry{color:var(--warn)}.lbadge.error{color:var(--bad)}
+.lbadge:empty{display:none}
 .bbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px;padding:8px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;font-size:.875rem}
 .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;flex:1 1 auto;min-width:0}
 .crumbs .sep{color:var(--muted)}
@@ -185,6 +200,19 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
     </form>
     <p id="ctxmsg" class="flash" role="status"></p>
   </section>
+  <section id="leanp" class="ctx leanp" aria-label="Lean formalization" hidden>
+    <div class="ctxhead"><h2>Lean</h2><span id="leanwhich" class="ctxnote"></span><code id="leanfile" class="ctxdir"></code></div>
+    <p class="ctxnote">Claude turns the attempt you are viewing into a Lean 4 theorem with one step per line, compiling against Mathlib until it checks. Lean then checks the file again here, so the verdict is Lean's, not Claude's. Read the theorem statement: it is the part Lean cannot check for you.</p>
+    <div class="leanbtns">
+      <button type="button" class="btn" id="leango">Formalize this attempt</button>
+      <button type="button" class="btn" id="leancheck" title="Compile the file again, for example after editing it in your editor">Check again</button>
+      <button type="button" class="btn" id="leancopy">Copy Lean</button>
+    </div>
+    <div id="leanrun" class="working" hidden><span class="dot"></span><span id="leanstatus">Starting…</span><button type="button" class="btn" id="leanstop">Stop</button></div>
+    <p id="leanverdict" class="leanverdict" role="status"></p>
+    <ul id="leanmsgs" class="leanmsgs"></ul>
+    <pre id="leancode" class="leancode" hidden></pre>
+  </section>
   <div id="bbar" class="bbar" hidden></div>
   <ol id="sheet" class="sheet" aria-label="Derivation lines" hidden></ol>
   <p id="empty" class="empty" hidden>This sheet is empty. Add a line and type, for instance: Expand $(a+b)^3$.</p>
@@ -280,7 +308,8 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
       <label>Model<span class="mrow"><input id="mmodel" type="text" autocomplete="off" list="mlist" placeholder="qwen2.5:latest"><button type="button" class="btn" id="mload">Load list</button></span></label>
       <datalist id="mlist"></datalist>
       <label id="mkeyrow">API key, if the server needs one<input id="mkey" type="password" autocomplete="off"></label>
-      <p class="mnote">Text files in the project's context go into the prompt; PDFs are listed by name only. Saved in this browser.</p>
+      <label class="mtools"><span><input type="checkbox" id="mtools"> Let the model use tools from MCP servers</span><span id="mtoollist" class="mnote"></span></label>
+      <p class="mnote">Text files in the project's context go into the prompt; other files, like PDFs, are named so a tool can open them. Saved in this browser.</p>
     </div>
     <p id="merr" class="err" role="status"></p>
     <div class="row2"><button type="button" class="btn" id="mcancel">Cancel</button><button type="submit" class="btn">Save</button></div>
@@ -570,10 +599,10 @@ function makeRow(L) {
   ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocorrect', 'off');
   ta.setAttribute('aria-label', 'LaTeX source'); ta.placeholder = 'Text, with math in $…$ or \\[…\\], e.g. Let $f(x) = x^2$.';
   ta.value = L.tex;
-  const err = el('p', 'err'), slot = el('div', 'slot');
+  const err = el('p', 'err'), slot = el('div', 'slot'), lb = el('span', 'lbadge');
   edit.append(ta, err, slot);
-  row.append(tag, mathEl, meta, rev, forks, edit);
-  L.el = {row, tag, math: mathEl, meta, rev, forks, ta, err, slot};
+  row.append(tag, lb, mathEl, meta, rev, forks, edit);
+  L.el = {row, tag, lb, math: mathEl, meta, rev, forks, ta, err, slot};
   mathEl.addEventListener('click', () => activate(L.id, true));
   mathEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(L.id, true); } });
   ta.addEventListener('focus', () => activate(L.id, false));
@@ -592,7 +621,7 @@ function paint(L) {
   E.tag.textContent = L.by === 'claude' ? (L.via || 'Claude') : '';
   E.tag.hidden = !E.tag.textContent;
   renderTex(E.math, L.tex, E.err);
-  flowQueue();
+  flowQueue(); leanQueue();
   E.meta.replaceChildren();
   if (L.by === 'claude' && has) {
     if (L.note) E.meta.append(el('span', 'note', L.note));
@@ -742,6 +771,7 @@ function refreshPath() {
   });
   renderBranchBar();
   refreshEmpty();
+  leanAttemptChanged();
   if (shown && (!activeId || !on.has(activeId)) && p.length) activate(p[p.length - 1].id, false);
   flowQueue();
 }
@@ -972,8 +1002,9 @@ function asLine(s) { s = s.trim(); return s && !HAS_MATH.test(s) && /[\\^_=+]/.t
 function parseReply(text) {
   const out = {}; let cur = null;
   for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
-    const m = raw.match(/^\s*\**(LATEX|NOTE|VERDICT|A|B)\**\s*:\s*(.*)$/i);
-    if (m) { cur = m[1].toUpperCase(); out[cur] = m[2].trim(); }
+    // Ollama with tools offered can drop the "X:" of "LATEX:" (seen with qwen2.5), so "LATE" before math counts too.
+    const m = raw.match(/^\s*\**(LATEX|NOTE|VERDICT|A|B)\**\s*:\s*(.*)$/i) || raw.match(/^\s*\**(LATE)(?:X)?\**\s*:?\s*((?:\\\[|\$|\\\(|\\begin).*)$/i);
+    if (m) { cur = m[1].toUpperCase() === 'LATE' ? 'LATEX' : m[1].toUpperCase(); out[cur] = m[2].trim(); }
     else if (cur === 'LATEX' && raw.trim()) out.LATEX += ' ' + raw.trim();
   }
   for (const k of ['A', 'B']) if (out[k] != null) out[k] = out[k].replace(/`|\$|\\\(|\\\)|\\\[|\\\]/g, '').trim();
@@ -1012,6 +1043,7 @@ async function localSample(prompt, o = {}) {
         const m = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1);
         if (m.reset) text = '';
         else if (m.read) { if (o.onStatus) o.onStatus('Reading ' + m.read + '…'); }
+        else if (m.step) { if (o.onStatus) o.onStatus(m.step); }
         else if (m.t) { text += m.t; if (o.onText) o.onText({text, delta: m.t}); }
         else if (m.error) throw Object.assign(codeErr(m.error, m.message), {reason: m.reason});
         else if (m.done) return {text: m.text || text, truncated: !!m.truncated};
@@ -1417,6 +1449,106 @@ function openInSheet(id) {
   const L = lines.get(id); if (L) L.el.row.scrollIntoView({block: 'center'});
 }
 
+/* ---------- Lean (served by server.js with a Lean workspace only) ---------- */
+// One formalization per attempt, in projects/<name>/formal/<attempt>.lean. The server's own compile
+// gives the verdict; each sheet line gets the worst status of the Lean steps marked "-- (k)" for it.
+const leanP = $('#leanp');
+let leanOn = false, leanRes = null, leanKey = null, leanCtl = null;
+const leanAttempt = () => cur || 'main';
+const leanUrl = q => projUrl('lean', '?attempt=' + encodeURIComponent(leanAttempt()) + (q || ''));
+const RANK = {error: 3, sorry: 2, unchecked: 1, proved: 0};
+const VERDICT = {proved: 'Proved: Lean accepts the whole file, with no sorry.', sorry: 'Compiles, but some steps are still sorry.', error: 'Lean reports errors.', missing: 'The Lean file is missing.', none: 'Not formalized yet.'};
+function leanBadges() {
+  for (const L of lines.values()) { L.el.lb.textContent = ''; L.el.lb.className = 'lbadge'; }
+  if (!leanRes || !Array.isArray(leanRes.steps) || !Array.isArray(leanRes.sheet)) return;
+  const worst = new Map();
+  for (const st of leanRes.steps) if (!worst.has(st.k) || RANK[st.status] > RANK[worst.get(st.k)]) worst.set(st.k, st.status);
+  for (const sl of leanRes.sheet) {
+    const L = lines.get(sl.id), st = worst.get(sl.k);
+    // A badge only describes the line as it was formalized.
+    if (!L || !st || st === 'unchecked' || L.tex !== sl.tex) continue;
+    L.el.lb.textContent = st === 'proved' ? 'Lean ✓' : st === 'sorry' ? 'Lean: sorry' : 'Lean ✗';
+    L.el.lb.classList.add(st);
+  }
+}
+function leanShow() {
+  const r = leanRes || {status: 'none'};
+  const b = branches.get(cur);
+  $('#leanwhich').textContent = '· ' + (b ? b.name : 'Main line');
+  $('#leanfile').textContent = r.file || '';
+  const v = $('#leanverdict'); v.replaceChildren();
+  if (!leanCtl) {
+    const head = el('b', r.status, VERDICT[r.status] || r.status);
+    v.append(head);
+    if (r.note) v.append(' ' + r.note);
+    const stale = Array.isArray(r.sheet) && r.sheet.some(sl => { const L = lines.get(sl.id); return !L || L.tex !== sl.tex; });
+    if (stale) v.append(' The sheet has changed since; formalize again to bring it up to date.');
+    if (r.error) v.append(' ' + r.error);
+  }
+  const ms = $('#leanmsgs'); ms.replaceChildren();
+  for (const m of (r.messages || []).filter(m => m.sev === 'error' || /sorry/.test(m.text)).slice(0, 12)) ms.append(el('li', m.sev, `line ${m.line}: ${m.text}`));
+  $('#leancode').textContent = r.code || ''; $('#leancode').hidden = !r.code;
+  $('#leango').textContent = r.code ? 'Formalize again' : 'Formalize this attempt';
+  leanBadges();
+}
+async function leanLoad() {
+  if (!leanOn || !project) return;
+  leanKey = leanAttempt();
+  try { const r = await fetch(leanUrl()); leanRes = r.ok ? await r.json() : null; } catch (e) { leanRes = null; }
+  if (leanKey === leanAttempt()) leanShow();
+}
+let leanRaf = 0;
+function leanQueue() { if (leanRes && !leanRaf) leanRaf = requestAnimationFrame(() => { leanRaf = 0; if (leanOn && !leanCtl) leanShow(); else leanBadges(); }); }
+function leanAttemptChanged() { if (leanOn && leanKey !== leanAttempt() && !leanCtl) leanLoad(); }
+async function leanFormalize() {
+  if (leanCtl) return;
+  const p = curPath();
+  const payload = {lines: p.map((L, i) => ({k: i + 1, id: L.id, tex: L.tex})).filter(l => l.tex.trim())};
+  if (!payload.lines.length) { $('#leanverdict').textContent = 'Write the argument on the sheet first.'; return; }
+  leanCtl = new AbortController();
+  $('#leanrun').hidden = false; $('#leanstatus').textContent = 'Starting Claude…'; $('#leango').disabled = $('#leancheck').disabled = true;
+  $('#leanverdict').textContent = '';
+  try {
+    const r = await fetch(leanUrl(), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), signal: leanCtl.signal});
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    for (;;) {
+      const {done, value} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream: true});
+      for (let k; (k = buf.indexOf('\n')) >= 0;) {
+        const m = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1);
+        if (m.status) $('#leanstatus').textContent = m.status;
+        if (m.done) leanRes = m.result;
+      }
+    }
+  } catch (e) {
+    if (!leanCtl.signal.aborted) leanRes = Object.assign({}, leanRes, {status: 'error', error: 'The connection to the server dropped.'});
+  }
+  leanCtl = null;
+  $('#leanrun').hidden = true; $('#leango').disabled = $('#leancheck').disabled = false;
+  leanShow();
+}
+function bindLean() {
+  const btn = $('#leanbtn'); btn.hidden = false;
+  btn.addEventListener('click', () => {
+    leanOn = leanP.hidden; leanP.hidden = !leanOn; btn.setAttribute('aria-expanded', String(leanOn));
+    if (leanOn) leanLoad(); else leanBadges();
+  });
+  $('#leango').addEventListener('click', leanFormalize);
+  $('#leanstop').addEventListener('click', () => { if (leanCtl) leanCtl.abort(); });
+  $('#leancheck').addEventListener('click', async () => {
+    $('#leancheck').disabled = true; $('#leancheck').textContent = 'Checking…';
+    try { const r = await fetch(leanUrl('&check=1'), {method: 'POST'}); if (r.ok) leanRes = await r.json(); } catch (e) {}
+    $('#leancheck').disabled = false; $('#leancheck').textContent = 'Check again';
+    leanShow();
+  });
+  $('#leancopy').addEventListener('click', async () => {
+    const b = $('#leancopy');
+    try { await navigator.clipboard.writeText((leanRes && leanRes.code) || ''); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Copy blocked'; }
+    setTimeout(() => { b.textContent = 'Copy Lean'; }, 1600);
+  });
+}
+
 /* ---------- model choice (served by server.js only) ---------- */
 const LS_BACKEND = 'proofpad.backend', modelDlg = $('#modeldlg');
 try { const b = JSON.parse(localStorage.getItem(LS_BACKEND) || 'null'); if (b && ['ollama', 'openai'].includes(b.kind) && b.url && b.model) backend = b; } catch (e) {}
@@ -1434,6 +1566,14 @@ function syncModelForm() {
   $('#mkeyrow').hidden = k !== 'openai';
   $('#murl').placeholder = k === 'ollama' ? 'http://127.0.0.1:11434' : 'http://192.168.1.20:8080';
 }
+async function loadTools() {
+  const box = $('#mtoollist'); box.textContent = 'Starting MCP servers…';
+  const j = await fetch('/api/mcp').then(r => r.json()).catch(() => null);
+  if (!j) { box.textContent = 'Could not ask the server about tools.'; return; }
+  const errs = Object.entries(j.errors || {}).map(([n, e]) => `${n}: ${e}`);
+  box.textContent = (j.tools.length ? 'Tools: ' + j.tools.map(t => t.name).join(', ') + '.' : 'No tools yet. Add MCP servers to ' + j.config + ', as in Claude Desktop.')
+    + (errs.length ? ' Not working: ' + errs.join('; ') + '.' : '');
+}
 async function loadModels(quiet) {
   const k = mkind(), url = $('#murl').value.trim() || (k === 'ollama' ? 'http://127.0.0.1:11434' : '');
   if (!url) { if (!quiet) $('#merr').textContent = 'Enter the server address first.'; return; }
@@ -1450,7 +1590,8 @@ function bindModels() {
   $('#modelbtn').addEventListener('click', () => {
     modelDlg.querySelector(`input[value="${backend.kind}"]`).checked = true;
     $('#murl').value = backend.url || ''; $('#mmodel').value = backend.model || ''; $('#mkey').value = backend.key || '';
-    $('#merr').textContent = ''; syncModelForm(); modelDlg.showModal();
+    $('#mtools').checked = backend.tools !== false;
+    $('#merr').textContent = ''; syncModelForm(); modelDlg.showModal(); loadTools();
     if (backend.kind !== 'claude') loadModels(true);
   });
   modelDlg.querySelectorAll('input[name="mk"]').forEach(r => r.addEventListener('change', () => { syncModelForm(); if (mkind() !== 'claude') loadModels(true); }));
@@ -1465,6 +1606,7 @@ function bindModels() {
       if (!/^https?:\/\/./i.test(url)) { $('#merr').textContent = 'The address should start with http:// or https://.'; return; }
       if (!model) { $('#merr').textContent = 'Choose a model.'; return; }
       backend = {kind: k, url, model}; if (k === 'openai' && $('#mkey').value) backend.key = $('#mkey').value;
+      if (!$('#mtools').checked) backend.tools = false;
     }
     try { localStorage.setItem(LS_BACKEND, JSON.stringify(backend)); } catch (err) {}
     showBackend(); modelDlg.close();
@@ -1556,7 +1698,7 @@ async function init() {
     if (/^https?:$/.test(location.protocol)) { try { const r = await fetch('/api/health'); if (r.ok) j = await r.json(); } catch (e) {} }
     if (j.ok) { sample = localSample; sampleState = 'on'; } else sampleState = 'off';
     if (j.models) bindModels(); else backend = {kind: 'claude'};
-    if (j.projects) { bindProjects(); await startProject(); if (project) bindCtx(); }
+    if (j.projects) { bindProjects(); await startProject(); if (project) bindCtx(); if (project && j.lean) bindLean(); }
     else startLocal(browserSheet());
     route(); updateToolbar(); return;
   }

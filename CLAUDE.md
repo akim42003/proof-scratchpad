@@ -66,6 +66,33 @@ The numeric checker reads a multi-letter name whose letters are all one-letter
 variables as their product (`3xy^2` → `3x*y^2`, split in the text so the power
 stays on the last letter), because small models write loose products.
 
+Lean (server only, when `lean/lakefile.toml` exists, or `LEAN_DIR`): `lean/`
+is a git-ignored Lake project with Mathlib and `check.sh FILE` (runs
+`lake env lean FILE` there). `POST …/<name>/lean?attempt=<id|main>` runs
+`claude -p` (Opus, high effort) with only Read/Grep/Glob/Write/Edit and
+`Bash(<lean>/check.sh:*)`, cwd `projects/<name>/formal/`, telling it to write
+`<attempt>.lean` with a theorem `sheet` stating the sheet's claim and one
+`have`/calc step per line marked `-- (k)`, look names up in the Mathlib
+source (Mathlib renames often: e.g. `Mathlib.Data.Real.Basic` is now
+`Mathlib.Basic.Real.Basic`), and use `sorry` per step rather than weaken the
+statement. It streams progress; then `leanResult` compiles the file itself and
+reports `proved` / `sorry` / `error` plus per-step status from the `-- (k)`
+marks, saved beside the file as `<attempt>.json` (with the sheet lines it was
+made from, so badges hide when a line changes). `?check=1` recompiles
+without Claude. A whole-Mathlib import costs ~30 s per compile here; specific
+imports ~5 s. Runs stop after 15 minutes.
+
+MCP tools for other models: `mcp.json` (or `MCP_CONFIG`), same `mcpServers`
+shape as Claude Desktop, stdio only. `server.js` has a small MCP client
+(newline-delimited JSON-RPC: initialize, tools/list, tools/call); servers start
+on first use and stay up. `otherSample` offers their tools as functions named
+`server__tool` and runs up to 8 rounds of calls, reporting `{step}` lines the
+page shows while it waits. Requests that offer tools are not streamed: Ollama
+dropped held-back tokens there (`LATEX:` arrived as `LATE`), and qwen2.5 lost
+`X:` even unstreamed, so `parseReply` also accepts `LATE` before math. Models
+that reject tools are asked again without them. `GET /api/mcp` lists tools and
+broken servers for the Model dialog; `backend.tools === false` turns them off.
+
 Projects (server only): `./projects`, or the folder named by `PROJECTS_DIR`;
 git ignores `projects/`. Each project is a folder `<name>/` holding
 `sheet.json` (the lines, as the array local mode would keep) and `context/`.
