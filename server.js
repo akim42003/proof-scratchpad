@@ -11,7 +11,7 @@
 // the file lands in projects/<name>/formal/ and this server compiles it itself to report the status.
 'use strict';
 const http = require('http'), fs = require('fs'), os = require('os'), path = require('path');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 
 const PORT = +process.env.PORT || 8765;
 const PAGE = path.join(__dirname, 'index.html');
@@ -216,19 +216,37 @@ process.on('exit', () => { for (const s2 of mcpServers.values()) try { s2.proc.k
 /* ---------- other models: Ollama or OpenAI-compatible ---------- */
 // Text files from the context folder go into the prompt (a local model cannot open files itself).
 const TEXT_EXT = /\.(tex|txt|md|markdown|bib|sty|cls|lean|v|thy|org|rst|json|csv)$/i;
+// PDF text for other models, extracted with pypdf through uv (`uv run --with pypdf`), cached until the
+// file changes. Without uv, PDFs are only named. (The PDF MCP server tried first could not open files.)
+const pdfCache = new Map();
+function pdfText(file) {
+  let st; try { st = fs.statSync(file); } catch (e) { return ''; }
+  const key = file + ':' + st.size + ':' + st.mtimeMs;
+  if (pdfCache.has(key)) return pdfCache.get(key);
+  const r = spawnSync('uv', ['run', '--no-project', '--quiet', '--with', 'pypdf', 'python', '-c',
+    'import sys\nfrom pypdf import PdfReader\nr = PdfReader(sys.argv[1])\nprint("\\n\\n".join((p.extract_text() or "") for p in r.pages))', file],
+    {encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024});
+  const text = r.status === 0 ? r.stdout.trim() : '';
+  pdfCache.set(key, text);
+  return text;
+}
 function inlineContext(ctx) {
   const files = ctx ? listContext(ctx) : [];
   if (!files.length) return '';
   let budget = 60000, out = '';
   const skipped = [];
   for (const f of files) {
-    if (!TEXT_EXT.test(f.name) || budget <= 0) { skipped.push(f.name); continue; }
-    let t = ''; try { t = fs.readFileSync(path.join(ctx, f.name), 'utf8'); } catch (e) { skipped.push(f.name); continue; }
+    const pdf = /\.pdf$/i.test(f.name);
+    if ((!TEXT_EXT.test(f.name) && !pdf) || budget <= 0) { skipped.push(f.name); continue; }
+    let t = '';
+    if (pdf) t = pdfText(path.join(ctx, f.name));
+    else try { t = fs.readFileSync(path.join(ctx, f.name), 'utf8'); } catch (e) {}
+    if (!t) { skipped.push(f.name); continue; }
     if (t.length > budget) t = t.slice(0, budget) + '\n[… cut here …]';
     budget -= t.length; out += `--- ${f.name} ---\n${t}\n`;
   }
   return `PROJECT FILES\nReference material for this project. Use its definitions, notation and earlier results where they bear on the task.\n${out}` +
-    (skipped.length ? `Not included above, in the folder ${ctx}: ${skipped.slice(0, 40).join(', ')}. Open them with a tool if one can read them.\n` : '') + '\n';
+    (skipped.length ? `Not included above (open them with a tool if one can read them; use these full paths):\n${skipped.slice(0, 40).map(n => '  ' + path.join(ctx, n)).join('\n')}\n` : '') + '\n';
 }
 function baseUrl(u) {
   let url; try { url = new URL(String(u).trim()); } catch (e) { return null; }
@@ -269,8 +287,9 @@ async function otherSample(req, res, prompt, b, project) {
     catch (e) { if (!ctl.signal.aborted) finish({error: 'backend_unreachable', message: base}); return; }
     if (!r.ok) {
       const t = await r.text().catch(() => '');
-      // Models without tool support (deepseek-r1, …) get the request again without tools.
-      if (useTools && /tool/i.test(t)) { useTools = false; round--; continue; }
+      // Models without tool support (deepseek-r1, …), or a tool call Ollama could not parse
+      // ("XML syntax error"): ask again without tools, so the model has to answer.
+      if (useTools && /tool|XML syntax|parse/i.test(t)) { useTools = false; round--; continue; }
       finish({error: 'backend_error', message: `${r.status} ${t.slice(0, 200)}`}); return;
     }
     let raw = '', sent = 0, buf = '', truncated = false;
@@ -322,9 +341,10 @@ async function otherSample(req, res, prompt, b, project) {
       ? {role: 'assistant', content: raw, tool_calls: done.map(c => ({function: {name: c.name, arguments: typeof c.args === 'string' ? safeJson(c.args) : c.args}}))}
       : {role: 'assistant', content: raw || null, tool_calls: done.map((c, i) => ({id: c.id || 'call_' + i, type: 'function', function: {name: c.name, arguments: typeof c.args === 'string' ? c.args : JSON.stringify(c.args || {})}}))});
     for (const [i, c] of done.entries()) {
-      const tool = tools.find(t => t.full === c.name), args = typeof c.args === 'string' ? safeJson(c.args) : (c.args || {});
+      const tool = tools.find(t => t.full === c.name), args = fixPaths(typeof c.args === 'string' ? safeJson(c.args) : (c.args || {}), dir && path.join(dir, 'context'));
       send({step: tool ? `Using ${tool.name}${args.query ? ': ' + String(args.query).slice(0, 60) : ''}…` : `Unknown tool ${c.name}`});
       const out = tool ? (await mcpCall(tool, args)).slice(0, 12000) : `There is no tool named ${c.name}.`;
+      if (process.env.DEBUG_TOOLS) console.log('tool', c.name, JSON.stringify(args), '=>', JSON.stringify(out.slice(0, 300)));
       messages.push(ollama ? {role: 'tool', content: out, tool_name: c.name} : {role: 'tool', tool_call_id: c.id || 'call_' + i, content: out});
     }
     send({reset: true});
@@ -332,6 +352,20 @@ async function otherSample(req, res, prompt, b, project) {
   finish({error: 'backend_error', message: 'The model kept calling tools without answering.'});
 }
 const safeJson = t => { try { return JSON.parse(t || '{}'); } catch (e) { return {}; } };
+// Small models garble file paths ("private/tmp/…" for "/private/tmp/…", or just the file name).
+// A string that names no file but matches a context file by path or name becomes that file's path.
+function fixPaths(v, ctx) {
+  if (!ctx) return v;
+  if (typeof v === 'string') {
+    if (!/\.[A-Za-z0-9]{1,8}$/.test(v) || /^[a-z]+:\/\//i.test(v) || fs.existsSync(v)) return v;
+    const tries = [path.join('/', v), path.join(ctx, v), path.join(ctx, path.basename(v))];
+    const hit = tries.find(t => t.startsWith(ctx + path.sep) && fs.existsSync(t));
+    return hit || v;
+  }
+  if (Array.isArray(v)) return v.map(x => fixPaths(x, ctx));
+  if (v && typeof v === 'object') { const o = {}; for (const k in v) o[k] = fixPaths(v[k], ctx); return o; }
+  return v;
+}
 async function listModels(b) {
   const base = baseUrl(b.url); if (!base) throw new Error('bad address');
   const ollama = b.kind === 'ollama';

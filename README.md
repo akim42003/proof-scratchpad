@@ -36,23 +36,27 @@ Opened straight from disk (no server), the page keeps one sheet in the browser.
 model on an Ollama server or any OpenAI-compatible server (llama.cpp, vLLM,
 LM Studio, …) at any address, for example `http://127.0.0.1:11434` or
 `http://192.168.1.20:8080`. Load list fetches the server's models. With
-another model, text files in the project's context go into the prompt; PDFs
-are named with their folder so a tool can open them.
+another model, the project's context files go into the prompt: text files as
+they are, and PDFs as text extracted with `pypdf` (run through `uv`, which must
+be installed; without it PDFs are only named). That suits what a small local
+model is good for: granular steps like expanding or factoring, using the
+definitions in your files.
 
 Tools for those models come from MCP servers, configured the way Claude Desktop
 does it. Copy `mcp.example.json` to `mcp.json` (git-ignored, since it may hold
-keys) and edit it. The example has DuckDuckGo search, page fetching and a PDF
-reader. Restart the server; the Model dialog lists the tools it found and can
+keys) and edit it. The example has Brave web search (needs a free Brave Search
+API key) and page fetching. Restart the server; the Model dialog lists the tools it found and can
 turn them off. Only stdio servers (`command`, `args`, `env`) are supported.
 The model decides whether to use a tool, and small models often do not:
 qwen2.5 (7B) never called one in testing. Models trained for tool use
 (qwen3, llama3.1 and up) are the ones to try.
 
 **Lean.** With a Lean + Mathlib workspace in `lean/` (see below), **Lean** in
-the header opens a panel that formalizes the attempt you are viewing: Claude
+the header opens its own page (`#lean`) that formalizes the attempt you are viewing: Claude
 writes a theorem with one step per sheet line, compiling against Mathlib until
 it checks, and the server compiles the result again so the verdict (proved,
-some steps `sorry`, or errors) is Lean's. Each line gets a badge. The file is
+some steps `sorry`, or errors) is Lean's. The page lists the attempt's lines
+with a badge each, next to the Lean file. The file is
 `projects/<name>/formal/<attempt>.lean`; edit it in your editor and press
 **Check again**. Always read the theorem statement: it is what Lean cannot
 check for you. Setting up the workspace (about 7.5 GB):

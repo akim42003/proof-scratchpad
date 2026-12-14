@@ -79,7 +79,9 @@ statement. It streams progress; then `leanResult` compiles the file itself and
 reports `proved` / `sorry` / `error` plus per-step status from the `-- (k)`
 marks, saved beside the file as `<attempt>.json` (with the sheet lines it was
 made from, so badges hide when a line changes). `?check=1` recompiles
-without Claude. A whole-Mathlib import costs ~30 s per compile here; specific
+without Claude. In the page Lean is its own view (`#lean`, like `#flow`; `setView` switches
+sheet / flow / lean): a read-only copy of the attempt with per-line badges
+(`leanBadges`) beside the file and compiler messages. A whole-Mathlib import costs ~30 s per compile here; specific
 imports ~5 s. Runs stop after 15 minutes.
 
 MCP tools for other models: `mcp.json` (or `MCP_CONFIG`), same `mcpServers`
@@ -92,6 +94,18 @@ dropped held-back tokens there (`LATEX:` arrived as `LATE`), and qwen2.5 lost
 `X:` even unstreamed, so `parseReply` also accepts `LATE` before math. Models
 that reject tools are asked again without them. `GET /api/mcp` lists tools and
 broken servers for the Model dialog; `backend.tools === false` turns them off.
+`fixPaths` repairs file arguments small models garble (a missing leading `/`,
+or a bare file name) when they match a context file. PDFs are not a tool: for
+other models `inlineContext` puts their text in the prompt (`pdfText`, pypdf via
+`uv run --with pypdf`, cached by size and mtime), because a small model reliably
+uses text it is given but not a tool it has to decide to call. The PDF MCP
+server tried first (`@sylphlab/pdf-reader-mcp` 0.3.23) refused absolute paths
+and failed on relative ones under Node 25 ("provide binary data as
+`Uint8Array`").
+`DEBUG_TOOLS=1 node server.js` logs every tool call and result. Web search
+uses Brave's official server (API key): DuckDuckGo's MCP server is blocked by
+DuckDuckGo's bot detection, and its Chrome-impersonating backend is a way
+around that detection, so it is not used.
 
 Projects (server only): `./projects`, or the folder named by `PROJECTS_DIR`;
 git ignores `projects/`. Each project is a folder `<name>/` holding
