@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proof scratchpad</title>
+<meta name="claude:search" content="A shared math scratch sheet. You type LaTeX on numbered lines and each line compiles as you type. Claude can write the next step, expand, simplify, factor or check a line, and each step is spot-checked numerically. Also called a derivation sheet, LaTeX notebook or algebra checker.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<style>
+/* Layout idea: one ruled sheet of numbered lines, equation numbers at the right as in typeset math; the tools sit inside the line being worked on. */
+:root{--paper:#eef1f5;--sheet:#fff;--lift:#f6f8fb;--ink:#16202b;--muted:#5b6978;--rule:#dbe2ea;--accent:#2752c9;--pen:#9c2f72;--pen-ink:#fff;--ok:#18794a;--warn:#8a5a00;--bad:#b9322a;
+--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;--display:KaTeX_Main,"Times New Roman",Times,serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--paper:#10151b;--sheet:#171e26;--lift:#1d2630;--ink:#e6ebf1;--muted:#93a1b0;--rule:#2b3541;--accent:#86a6ff;--pen:#ee92c6;--pen-ink:#210f1a;--ok:#62d394;--warn:#e7b85a;--bad:#ff8a7e}}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#10151b;--sheet:#171e26;--lift:#1d2630;--ink:#e6ebf1;--muted:#93a1b0;--rule:#2b3541;--accent:#86a6ff;--pen:#ee92c6;--pen-ink:#210f1a;--ok:#62d394;--warn:#e7b85a;--bad:#ff8a7e}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 var(--body)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:860px;margin:0 auto;padding:14px 16px 6px}
+.brand{display:flex;align-items:baseline;gap:12px;flex:1 1 auto;min-width:0}
+.brand h1{margin:0;font:400 1.5rem/1.2 var(--display);letter-spacing:.01em;text-wrap:balance}
+.sync{color:var(--muted);font-size:.8125rem;white-space:nowrap}
+.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.btn{border:1px solid var(--rule);background:var(--sheet);border-radius:8px;padding:6px 12px;font-size:.875rem;min-height:36px}
+.btn:hover{border-color:var(--muted)}
+.btn:disabled{opacity:.5;cursor:default}
+.seg{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--sheet)}
+.seg button{border:0;background:none;padding:6px 12px;font-size:.875rem;min-height:34px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
+</style>
+<header class="top">
+  <div class="brand">
+    <h1>Proof scratchpad</h1>
+    <span id="sync" class="sync" role="status">Opening…</span>
+  </div>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="How Claude answers">
+      <button type="button" id="tier-quick" aria-pressed="false" title="Quicker answers, more slips">Fast</button>
+      <button type="button" id="tier-default" aria-pressed="true" title="Slower, thinks before answering">Careful</button>
+    </div>
+    <button type="button" id="copy" class="btn">Copy LaTeX</button>
+    <button type="button" id="clear" class="btn">Clear</button>
+    <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
+  </div>
+</header>
+
+<style>
+main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
+.lede{margin:0 0 14px;color:var(--muted);font-size:.9375rem;max-width:65ch}
+.notice{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--warn);background:var(--sheet);font-size:.875rem;border-radius:0 6px 6px 0}
+.sheet{list-style:none;margin:0;padding:0;counter-reset:eq;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.row{counter-increment:eq;position:relative;padding:10px 52px 10px 14px;border-bottom:1px solid var(--rule);border-left:3px solid transparent}
+.row:last-child{border-bottom:0}
+.row::after{content:"(" counter(eq) ")";position:absolute;right:12px;top:15px;color:var(--muted);font:400 1rem/1 var(--display);font-variant-numeric:tabular-nums}
+.row.pending{counter-increment:none}
+.row.pending::after{content:""}
+.row.claude{border-left-color:var(--pen)}
+.row.active{background:var(--lift)}
+.tag{font-size:.6875rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.row.claude .tag{color:var(--pen)}
+.math{min-height:2.25rem;padding:6px 0;overflow-x:auto;overflow-y:hidden;cursor:text;border-radius:4px;font-size:1.0625rem}
+.math .katex-display{margin:0;text-align:left}
+.math .katex-display>.katex{text-align:left}
+.math.stale{opacity:.45}
+.row.blank .math::before{content:"Empty line";color:var(--muted);font-size:.875rem}
+.row.blank.active .math{display:none}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:2px;font-size:.8125rem;color:var(--muted)}
+.ck{font-size:.8125rem}
+.ck summary{display:inline-flex;align-items:center;gap:6px;list-style:none;cursor:pointer;padding:2px 9px 2px 7px;border-radius:999px;border:1px solid currentColor;font-weight:500}
+.ck summary::-webkit-details-marker{display:none}
+.ck summary::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.ck.pass{color:var(--ok)}
+.ck.pos{color:var(--warn)}
+.ck.fail{color:var(--bad)}
+.ck.fail summary::before{border-radius:1px;transform:rotate(45deg)}
+.ck.na{color:var(--muted)}
+.ck.na summary::before{background:none;border:1.5px solid currentColor}
+.ckbody{margin:6px 0 2px;padding:8px 10px;background:var(--paper);border-radius:6px;color:var(--ink);display:grid;gap:4px}
+.ckbody code{font:400 .8125rem/1.45 var(--mono);overflow-wrap:anywhere}
+.rev{margin-top:8px;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);display:grid;gap:6px;font-size:.875rem}
+.verdict{font-weight:600}
+.verdict.follows{color:var(--ok)}
+.verdict.wrong{color:var(--bad)}
+.verdict.unsure{color:var(--warn)}
+.rev .fix{overflow-x:auto;padding:4px 0}
+.rev .fix .katex-display{margin:0;text-align:left}
+.rev .fix .katex-display>.katex{text-align:left}
+.rev .rowbtns{display:flex;flex-wrap:wrap;gap:8px}
+.edit{display:none;margin-top:6px}
+.row.active .edit{display:block}
+.edit textarea{display:block;width:100%;min-height:42px;resize:none;overflow:hidden;padding:9px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 16px/1.45 var(--mono)}
+.edit textarea:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.err{margin:4px 0 0;min-height:0;font-size:.8125rem;color:var(--warn)}
+.err:empty{display:none}
+.working{display:flex;align-items:center;gap:10px;font-size:.875rem;color:var(--pen)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--pen);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+.empty{margin:0;padding:22px 16px;border:1px dashed var(--rule);border-radius:10px;color:var(--muted);font-size:.9375rem}
+.add{margin-top:12px;width:100%;border:1px dashed var(--muted);background:none;border-radius:10px;padding:10px;min-height:44px;color:var(--muted);font-size:.9375rem}
+.add:hover{color:var(--ink);border-color:var(--ink)}
+.keys{margin:14px 0 0;color:var(--muted);font-size:.8125rem}
+.keys kbd{font:500 .75rem/1 var(--mono);padding:2px 5px;border:1px solid var(--rule);border-radius:4px;background:var(--sheet)}
+@media (max-width:480px){.row{padding-right:42px}.row::after{right:8px}}
+</style>
+<main>
+  <p class="lede">Type LaTeX on a line and it compiles as you type. Ask Claude for the next step, and each step it writes is tested at random numbers wherever that is possible.</p>
+  <p id="notice" class="notice" role="status" hidden></p>
+  <ol id="sheet" class="sheet" aria-label="Derivation lines" hidden></ol>
+  <p id="empty" class="empty" hidden>This sheet is empty. Add a line and type LaTeX, for instance (a+b)^3.</p>
+  <button type="button" id="add" class="add" hidden>+ New line</button>
+  <p class="keys"><kbd>Enter</kbd> new line &nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> line break in the source &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> Claude writes the next step</p>
+</main>
+
+<style>
+.toolbar{margin-top:8px;display:grid;gap:8px}
+.snips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
+.snips button{flex:none;min-width:42px;height:38px;padding:0 9px;border:1px solid var(--rule);background:var(--sheet);border-radius:8px;font:400 .9375rem/1 var(--mono)}
+.snips button .katex{font-size:1em}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.acts .go{border:1px solid var(--pen);color:var(--pen);background:var(--sheet);border-radius:8px;padding:6px 12px;min-height:38px;font-size:.875rem;font-weight:500}
+.acts .go.primary{background:var(--pen);color:var(--pen-ink);font-weight:600}
+.acts .go:disabled{opacity:.45;cursor:default}
+.acts .del{margin-left:auto}
+.ask{display:flex;gap:8px}
+.ask input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
+.ask input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
+.flash{margin:0;font-size:.8125rem;color:var(--muted)}
+.flash:empty{display:none}
+.flash.bad{color:var(--bad)}
+</style>
+<div id="park" hidden>
+  <div id="toolbar" class="toolbar">
+    <div id="snips" class="snips" role="group" aria-label="Insert LaTeX"></div>
+    <div class="acts" role="group" aria-label="Ask Claude">
+      <button type="button" class="go primary" data-act="next">Next step</button>
+      <button type="button" class="go" data-act="expand">Expand</button>
+      <button type="button" class="go" data-act="simplify">Simplify</button>
+      <button type="button" class="go" data-act="factor">Factor</button>
+      <button type="button" class="go" data-act="verify">Check this line</button>
+      <button type="button" id="del" class="btn del">Delete line</button>
+    </div>
+    <form id="askform" class="ask">
+      <input id="ask" type="text" autocomplete="off" autocapitalize="off" aria-label="Tell Claude what to do with this line" placeholder="Or say what to do: integrate by parts, substitute u = x^2">
+      <button type="submit" class="btn" id="askgo">Do it</button>
+    </form>
+    <p id="flash" class="flash" role="status"></p>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/math.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const sheet = $('#sheet'), toolbar = $('#toolbar'), park = $('#park'), flashEl = $('#flash'), noticeEl = $('#notice'), syncEl = $('#sync');
+
+const lines = new Map();            // id -> line {id,pos,tex,by,note,ex,ck,rev,ver,dirty,el}
+const protectedNew = new Set();     // created here, not yet seen in a snapshot
+const goneIds = new Set();          // deleted here, may still appear in a snapshot
+let activeId = null, mode = 'loading', col = null, readOnly = false, shown = false, loadTimer = 0;
+let sample = null, sampleState = 'wait', busy = null, tier = 'default';
+const LS_LINES = 'proofpad.lines.v1', LS_TIER = 'proofpad.tier';
+
+const EXAMPLE = [
+  {pos: 1, tex: '(a+b)^3', by: 'you', ex: true},
+  {pos: 2, tex: 'a^3 + 3a^2 b + 3ab^2 + b^3', by: 'claude', note: 'binomial theorem', ex: true,
+   ck: {a: '(a+b)^3', b: 'a^3 + 3*a^2*b + 3*a*b^2 + b^3', f: 'a^3 + 3a^2 b + 3ab^2 + b^3'}},
+];
+
+/* ---------- LaTeX ---------- */
+function renderTex(target, tex, errEl) {
+  tex = tex.trim();
+  if (!tex) { target.replaceChildren(); target.classList.remove('stale'); if (errEl) errEl.textContent = ''; return true; }
+  if (!window.katex) { target.textContent = tex; return true; }
+  const tmp = document.createElement('div');
+  try {
+    katex.render(tex, tmp, {displayMode: true, throwOnError: true, strict: 'ignore'});
+    target.replaceChildren(...tmp.childNodes);
+    target.classList.remove('stale');
+    if (errEl) errEl.textContent = '';
+    return true;
+  } catch (e) {
+    target.classList.add('stale');
+    if (!target.childNodes.length) target.textContent = tex;
+    if (errEl) errEl.textContent = 'Not compiling yet: ' + String(e && e.message || e).replace(/^KaTeX parse error:\s*/, '');
+    return false;
+  }
+}
+
+/* ---------- numeric spot check ---------- */
+let M;
+function checker() {
+  if (M !== undefined) return M;
+  M = null;
+  try {
+    if (!window.math) return M;
+    const m = math.create(math.all), parse = m.parse;
+    const off = name => function () { throw new Error(name + ' is disabled'); };
+    m.import({import: off('import'), createUnit: off('createUnit'), evaluate: off('evaluate'), parse: off('parse'),
+      simplify: off('simplify'), derivative: off('derivative'), resolve: off('resolve')}, {override: true});
+    M = {m, parse};
+  } catch (e) { M = null; }
+  return M;
+}
+const CONSTS = new Set(['pi', 'e', 'i', 'Infinity']);
+const ckCache = new Map();
+function fmt(v) { try { return typeof v === 'number' ? String(+v.toPrecision(5)) : M.m.format(v, 5); } catch (e) { return '?'; } }
+function numericCheck(a, b) {
+  const key = a + '\u0001' + b;
+  if (ckCache.has(key)) return ckCache.get(key);
+  const r = runCheck(a, b);
+  ckCache.set(key, r);
+  return r;
+}
+function runCheck(a, b) {
+  const C = checker();
+  if (!C) return {s: 'na', why: 'The checker did not load.'};
+  let na, nb;
+  try { na = C.parse(a); nb = C.parse(b); } catch (e) { return {s: 'na', why: 'The expressions could not be read.'}; }
+  const vars = new Set();
+  for (const node of [na, nb]) node.traverse((n, path) => { if (n.isSymbolNode && path !== 'fn' && !CONSTS.has(n.name)) vars.add(n.name); });
+  let ca, cb;
+  try { ca = na.compile(); cb = nb.compile(); } catch (e) { return {s: 'na', why: 'The expressions could not be read.'}; }
+  const m = C.m, names = [...vars];
+  const mag = v => { let x = m.abs(v); if (m.isMatrix(x) || Array.isArray(x)) x = m.max(x); return Number(x); };
+  const trial = positive => {
+    const scope = {};
+    for (const n of names) {
+      let v;
+      do { v = positive ? 0.4 + 1.9 * Math.random() : 4 * Math.random() - 2; } while (Math.abs(v) < 0.15);
+      scope[n] = v;
+    }
+    try {
+      const va = ca.evaluate(Object.assign({}, scope)), vb = cb.evaluate(Object.assign({}, scope));
+      const d = mag(m.subtract(va, vb)), s = mag(va);
+      if (!isFinite(d) || !isFinite(s)) return null;
+      return {ok: d <= 1e-7 * (1 + s), scope, va, vb};
+    } catch (e) { return null; }
+  };
+  const tally = (positive, n) => { let valid = 0, bad = null; for (let k = 0; k < n; k++) { const t = trial(positive); if (!t) continue; valid++; if (!t.ok && !bad) bad = t; } return {valid, bad}; };
+  const P = tally(true, names.length ? 6 : 1), X = names.length ? tally(false, 6) : {valid: 0, bad: null};
+  const where = t => (names.length ? 'At ' + names.map(n => n + ' = ' + fmt(t.scope[n])).join(', ') + ': ' : '') + fmt(t.va) + ' against ' + fmt(t.vb);
+  if (P.valid + X.valid < (names.length ? 3 : 1)) return {s: 'na', why: 'The expressions could not be evaluated.'};
+  if (P.bad) return {s: 'fail', why: where(P.bad)};
+  if (X.bad && P.valid) return {s: 'pos', why: where(X.bad)};
+  if (X.bad) return {s: 'fail', why: where(X.bad)};
+  return {s: 'pass', n: P.valid + X.valid};
+}
+const CK_LABEL = {
+  pass: r => 'Checked at ' + r.n + ' random point' + (r.n === 1 ? '' : 's'),
+  pos: () => 'Holds for positive values only',
+  fail: () => 'Numeric check failed',
+  na: () => 'Could not be checked numerically',
+};
+function checkNode(a, b) {
+  const r = numericCheck(a, b);
+  const d = el('details', 'ck ' + r.s);
+  d.append(el('summary', '', CK_LABEL[r.s](r)));
+  const body = el('div', 'ckbody');
+  body.append(el('code', '', a + '   ≟   ' + b));
+  if (r.why) body.append(el('span', '', r.why));
+  if (r.s === 'pass') body.append(el('span', '', 'Both sides agree to 7 digits at every point tried. This is strong evidence, not a proof.'));
+  d.append(body);
+  return d;
+}
+function plainPill(text) { const d = el('span', 'ck na'); d.append(el('summary', '', text)); d.firstChild.style.cursor = 'default'; return d; }
+
+/* ---------- lines ---------- */
+const ordered = () => [...lines.values()].sort((a, b) => a.pos - b.pos || (a.id < b.id ? -1 : 1));
+const newId = () => 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const str = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+function clean(d) {
+  const ck = d.ck && typeof d.ck === 'object' && typeof d.ck.a === 'string' && typeof d.ck.b === 'string' && d.ck.a && d.ck.b
+    ? {a: str(d.ck.a, 600), b: str(d.ck.b, 600), f: str(d.ck.f, 4000)} : null;
+  const r = d.rev && typeof d.rev === 'object' ? d.rev : null;
+  const rev = r ? {v: ['follows', 'wrong', 'unsure'].includes(r.v) ? r.v : 'unsure', note: str(r.note, 300), fix: str(r.fix, 4000), a: str(r.a, 600), b: str(r.b, 600), f: str(r.f, 4000)} : null;
+  return {pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', note: str(d.note, 240), ex: d.ex === true, ck, rev};
+}
+function toDoc(L) {
+  const o = {pos: L.pos, tex: L.tex, by: L.by};
+  if (L.note) o.note = L.note;
+  if (L.ex) o.ex = true;
+  if (L.ck) o.ck = L.ck;
+  if (L.rev) o.rev = L.rev;
+  return o;
+}
+function grow(ta) { if (!ta.offsetParent) return; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
+
+function makeRow(L) {
+  const row = el('li', 'row'); row.dataset.id = L.id;
+  const tag = el('div', 'tag'), mathEl = el('div', 'math'), meta = el('div', 'meta'), rev = el('div', 'rev'), edit = el('div', 'edit');
+  mathEl.tabIndex = 0; mathEl.setAttribute('role', 'button'); mathEl.setAttribute('aria-label', 'Edit this line');
+  const ta = document.createElement('textarea');
+  ta.id = 'src-' + L.id; ta.rows = 1; ta.spellcheck = false; ta.autocomplete = 'off';
+  ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocorrect', 'off');
+  ta.setAttribute('aria-label', 'LaTeX source'); ta.placeholder = 'Type LaTeX, e.g. \\frac{x^2-1}{x-1}';
+  ta.value = L.tex;
+  const err = el('p', 'err'), slot = el('div', 'slot');
+  edit.append(ta, err, slot);
+  row.append(tag, mathEl, meta, rev, edit);
+  L.el = {row, tag, math: mathEl, meta, rev, ta, err, slot};
+  mathEl.addEventListener('click', () => activate(L.id, true));
+  mathEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(L.id, true); } });
+  ta.addEventListener('focus', () => activate(L.id, false));
+  ta.addEventListener('input', () => { L.tex = ta.value; touch(L); grow(ta); paint(L); });
+  ta.addEventListener('keydown', e => onKey(e, L));
+  paint(L); placeRow(L);
+}
+function placeRow(L) {
+  const arr = ordered(), next = arr[arr.indexOf(L) + 1];
+  sheet.insertBefore(L.el.row, next && next.el ? next.el.row : null);
+}
+function paint(L) {
+  const E = L.el, has = !!L.tex.trim();
+  E.row.classList.toggle('claude', L.by === 'claude');
+  E.row.classList.toggle('blank', !has);
+  E.tag.textContent = L.by === 'claude' ? (L.ex ? 'Claude · example' : 'Claude') : (L.ex ? 'Example' : '');
+  E.tag.hidden = !E.tag.textContent;
+  renderTex(E.math, L.tex, E.err);
+  E.meta.replaceChildren();
+  if (L.by === 'claude' && has) {
+    if (L.note) E.meta.append(el('span', 'note', L.note));
+    if (L.ck && L.ck.f === L.tex) E.meta.append(checkNode(L.ck.a, L.ck.b));
+    else if (L.ck) E.meta.append(plainPill('Edited since it was checked'));
+    else E.meta.append(plainPill('No numeric check for this kind of step'));
+  }
+  E.meta.hidden = !E.meta.childNodes.length;
+  E.rev.replaceChildren();
+  const R = L.rev;
+  if (R && R.f === L.tex && has) {
+    const head = {follows: 'Claude: this line holds', wrong: 'Claude: this line has an error', unsure: 'Claude: not sure about this line'}[R.v];
+    E.rev.append(el('div', 'verdict ' + R.v, head));
+    if (R.note) E.rev.append(el('div', '', R.note));
+    let num = null;
+    if (R.a && R.b) { num = numericCheck(R.a, R.b); E.rev.append(checkNode(R.a, R.b)); }
+    if (num && ((R.v === 'follows' && num.s === 'fail') || (R.v === 'wrong' && num.s === 'pass')))
+      E.rev.append(el('div', '', 'Claude and the numeric check disagree. Go by the numbers and recheck this line by hand.'));
+    const btns = el('div', 'rowbtns');
+    if (R.v === 'wrong' && R.fix) {
+      const fx = el('div', 'fix'); renderTex(fx, R.fix, null); E.rev.append(fx);
+      const ins = el('button', 'btn', 'Insert correction below'); ins.type = 'button';
+      ins.addEventListener('click', () => { const N = addLine(L.id, {tex: R.fix, by: 'claude', note: 'correction of the line above'}); activate(N.id, false); });
+      btns.append(ins);
+    }
+    const dis = el('button', 'btn', 'Dismiss'); dis.type = 'button';
+    dis.addEventListener('click', () => { L.rev = null; touch(L, true); paint(L); });
+    btns.append(dis); E.rev.append(btns);
+  }
+  E.rev.hidden = !E.rev.childNodes.length;
+}
+function activate(id, focus) {
+  const L = lines.get(id); if (!L) return;
+  if (activeId !== id) {
+    const old = lines.get(activeId); if (old) old.el.row.classList.remove('active');
+    activeId = id; L.el.row.classList.add('active'); L.el.slot.append(toolbar);
+    flash(''); grow(L.el.ta); updateToolbar();
+  }
+  if (focus && document.activeElement !== L.el.ta) { L.el.ta.focus(); const n = L.el.ta.value.length; try { L.el.ta.setSelectionRange(n, n); } catch (e) {} }
+}
+function onKey(e, L) {
+  if (e.isComposing) return;
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runAct('next'); }
+  else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const N = addLine(L.id, {tex: '', by: 'you'}); activate(N.id, true); }
+  else if (e.key === 'Backspace' && !L.el.ta.value && lines.size > 1) {
+    e.preventDefault();
+    const arr = ordered(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
+    removeLine(L.id); if (to) activate(to.id, true);
+  }
+}
+function posAfter(afterId) {
+  const arr = ordered();
+  if (!arr.length) return 1;
+  const i = arr.findIndex(x => x.id === afterId);
+  if (i < 0) return arr[arr.length - 1].pos + 1;
+  return arr[i + 1] ? (arr[i].pos + arr[i + 1].pos) / 2 : arr[i].pos + 1;
+}
+function addLine(afterId, data) {
+  const L = Object.assign({id: newId(), pos: posAfter(afterId), tex: '', by: 'you', note: '', ex: false, ck: null, rev: null, ver: 0, dirty: false}, data);
+  lines.set(L.id, L); protectedNew.add(L.id); makeRow(L); touch(L, true); refreshEmpty();
+  return L;
+}
+function detach(id) {
+  const L = lines.get(id); if (!L) return;
+  if (L.el.row.contains(toolbar)) park.append(toolbar);
+  L.el.row.remove(); lines.delete(id); clearTimeout(timers.get(id)); timers.delete(id);
+  if (activeId === id) activeId = null;
+  refreshEmpty();
+}
+function removeLine(id) {
+  if (!lines.has(id)) return;
+  detach(id); protectedNew.delete(id);
+  if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+}
+function refreshEmpty() {
+  if (!shown) return;
+  sheet.hidden = lines.size === 0; $('#empty').hidden = lines.size !== 0; $('#add').hidden = false;
+}
+
+/* ---------- saving ---------- */
+const timers = new Map(), chains = new Map();
+function touch(L, now) { L.ver++; L.dirty = true; clearTimeout(timers.get(L.id)); timers.set(L.id, setTimeout(() => flush(L.id), now ? 0 : 500)); setSync(); }
+function enqueue(id, op) { const p = (chains.get(id) || Promise.resolve()).then(op, op); chains.set(id, p.catch(() => {})); return p; }
+function flush(id) {
+  timers.delete(id);
+  const L = lines.get(id); if (!L) return;
+  const v = L.ver;
+  if (mode === 'local') { saveLocal(); L.dirty = false; setSync(); return; }
+  if (mode !== 'db' || readOnly) { setSync(); return; }
+  const body = toDoc(L);
+  enqueue(id, () => lines.has(id) ? col.doc(id).set(body) : null).then(() => { if (L.ver === v) L.dirty = false; setSync(); }, writeFailed);
+}
+function writeFailed(e) {
+  const code = e && e.code;
+  if (code === 'invalid_argument') { readOnly = true; notice('You have view-only access to this sheet, so your edits are not saved.'); }
+  else if (code === 'quota_exceeded') notice('This sheet is full. Delete some lines to keep saving.');
+  else notice('A change could not be saved. Edit the line again to retry.');
+  setSync();
+}
+function saveLocal() { try { localStorage.setItem(LS_LINES, JSON.stringify(ordered().map(toDoc))); } catch (e) {} }
+function setSync() {
+  let t = 'Opening…';
+  if (mode === 'local') t = 'Saved on this device only';
+  else if (mode === 'db') t = readOnly ? 'View only' : [...lines.values()].some(L => L.dirty) ? 'Saving…' : 'Synced';
+  syncEl.textContent = t;
+}
+function notice(t) { noticeEl.textContent = t; noticeEl.hidden = !t; }
+function flash(t, bad) { flashEl.textContent = t; flashEl.classList.toggle('bad', !!bad); }
+
+/* ---------- storage: shared database, or this browser ---------- */
+function show() {
+  if (shown) return;
+  shown = true; refreshEmpty(); setSync();
+  if (!activeId) { const arr = ordered(); if (arr.length) activate(arr[arr.length - 1].id, false); }
+}
+function startLocal() {
+  mode = 'local';
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(LS_LINES) || 'null'); } catch (e) {}
+  const src = Array.isArray(saved) ? saved : EXAMPLE;
+  src.slice(0, 500).forEach((d, i) => { const L = Object.assign({id: newId() + i, ver: 0, dirty: false}, clean(d || {})); lines.set(L.id, L); makeRow(L); });
+  show();
+}
+function startDb(db) {
+  mode = 'db'; col = db.collection('lines');
+  loadTimer = setTimeout(() => { notice('Your saved lines can\'t be reached yet. Lines you add now are kept once the connection returns.'); show(); }, 10000);
+  col.orderBy('pos').onSnapshot(onSnap, () => { clearTimeout(loadTimer); notice('This sheet lost its connection to the saved lines. Edits made now are not kept.'); readOnly = true; show(); });
+}
+function onSnap(snap) {
+  const definitive = !snap.metadata || !snap.metadata.fromCache;
+  if (definitive) { clearTimeout(loadTimer); if (!readOnly) notice(''); }
+  const seen = new Set();
+  for (const d of snap.docs) {
+    if (!d.exists) continue;
+    seen.add(d.id);
+    if (goneIds.has(d.id)) continue;
+    applyRemote(d.id, clean(d.data() || {}));
+    protectedNew.delete(d.id);
+  }
+  if (definitive) {
+    for (const id of [...lines.keys()]) if (!seen.has(id) && !protectedNew.has(id)) detach(id);
+    for (const id of [...goneIds]) if (!seen.has(id)) goneIds.delete(id);
+  }
+  if (definitive || snap.docs.length) show();
+  setSync();
+}
+function applyRemote(id, R) {
+  let L = lines.get(id);
+  if (!L) { L = Object.assign({id, ver: 0, dirty: false}, R); lines.set(id, L); makeRow(L); refreshEmpty(); return; }
+  if (L.dirty) return;
+  let changed = false;
+  if (R.tex !== L.tex && document.activeElement !== L.el.ta) { L.tex = R.tex; L.el.ta.value = R.tex; grow(L.el.ta); changed = true; }
+  for (const k of ['by', 'note', 'ex']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
+  for (const k of ['ck', 'rev']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
+  if (R.pos !== L.pos) { L.pos = R.pos; if (!L.el.row.contains(document.activeElement)) placeRow(L); }
+  if (changed) paint(L);
+}
+
+/* ---------- Claude ---------- */
+const TASKS = {
+  next: k => `Write the next line of the derivation, the one that goes directly under line (${k}). Take the single most natural step the person would write next.`,
+  expand: k => `Expand line (${k}) fully: multiply out every product and power and collect like terms. If line (${k}) is a chain or an equation, expand its last expression.`,
+  simplify: k => `Simplify line (${k}) as far as it reasonably goes, in one line.`,
+  factor: k => `Factor line (${k}) completely.`,
+  custom: (k, instr) => (k ? `Apply this instruction to line (${k}) and write the resulting line: ` : 'Write one line for this request: ') + instr,
+};
+const AB_RULES = `A and B let the page test the step with numbers. Both are in math.js syntax: explicit * for every product, ^ for powers, sqrt() exp() log() (natural log) sin() cos() tan() abs(), n! for factorial, the constants pi and e, and variables as plain names (alpha, not \\alpha). They must be equal for all values of the variables if the step is right. If the step cannot be put this way (sums, integrals, limits, derivatives, inequalities, solving an equation, a logical step), write a single hyphen for A and for B.`;
+function buildPrompt(act, anchor, instr) {
+  const arr = ordered();
+  const k = anchor ? arr.indexOf(anchor) + 1 : 0;
+  const lo = Math.max(0, k - 40), hi = Math.min(arr.length, k + 8);
+  const body = arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
+  const head = `You are a careful mathematician working with someone on a shared scratch sheet. Each line of the sheet is LaTeX. Lines tagged [person] were written by them, lines tagged [claude] by you earlier.\n\nSHEET\n${body || '(empty)'}\n\n`;
+  if (act === 'verify') return head + `TASK\nCheck line (${k}). Decide whether it is correct given the lines above it: does it follow from the line before, or, if it stands alone, is it a true identity? Work it through term by term before you answer.\n\nRULES\n- NOTE is at most 20 plain words. If the line is wrong, say exactly where: which term, sign or coefficient. No LaTeX.\n- LATEX is the corrected line (${k}) as one line of plain LaTeX with no $ delimiters, or a single hyphen if nothing needs correcting.\n- ${AB_RULES} Here A is the expression line (${k}) started from (the previous line's expression, or the left side of an identity) and B is the expression exactly as line (${k}) states it, mistakes included.\n\nReply in exactly this form and nothing else:\nVERDICT: follows or wrong or unsure\nNOTE: ...\nLATEX: ...\nA: ...\nB: ...`;
+  return head + `TASK\n${TASKS[act](k, instr)}\n\nRULES\n- One step only: a single line that could be written directly under line (${k || 1}). Do not jump to a final answer unless the task asks for it.\n- Be exact. Keep every term, sign, coefficient and index. Do the algebra carefully before you answer.\n- Match the person's notation and variable names. If the line above is a chain like "A = B", continue it with "= C".\n- LATEX is one line of plain LaTeX math: no $ or \\[ \\] delimiters, no environments, no line breaks.\n- NOTE is at most 12 plain words naming what was done, such as "binomial theorem" or "integration by parts with u = x". No LaTeX.\n- ${AB_RULES} Here A is the expression you started from and B is the expression you turned it into.\n\nReply in exactly this form and nothing else:\nLATEX: ...\nNOTE: ...\nA: ...\nB: ...`;
+}
+function stripDelims(s) { return s.trim().replace(/^\$\$?|\$\$?$/g, '').replace(/^\\\[|\\\]$/g, '').replace(/^\\\(|\\\)$/g, '').trim(); }
+function parseReply(text) {
+  const out = {}; let cur = null;
+  for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
+    const m = raw.match(/^\s*\**(LATEX|NOTE|VERDICT|A|B)\**\s*:\s*(.*)$/i);
+    if (m) { cur = m[1].toUpperCase(); out[cur] = m[2].trim(); }
+    else if (cur === 'LATEX' && raw.trim()) out.LATEX += ' ' + raw.trim();
+  }
+  if (out.LATEX != null) out.LATEX = stripDelims(out.LATEX);
+  for (const k of ['A', 'B']) if (out[k] != null) out[k] = out[k].replace(/`/g, '').trim();
+  for (const k of ['A', 'B', 'LATEX']) if (out[k] != null && /^(-|–|—|none|n\/a|null)$/i.test(out[k])) out[k] = '';
+  return out;
+}
+const COPY = {
+  rate_limited: 'Claude is rate limited right now. Wait a little, then try again.',
+  session_expired: 'Sign in to Claude again, then retry.',
+  refused: 'Claude declined that request. Try wording it differently.',
+  empty_completion: 'Claude returned nothing. Try asking for a smaller step.',
+  prompt_too_large: 'The sheet is too long to send. Clear some old lines and retry.',
+};
+const OFF = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+
+async function runAct(act, instr) {
+  if (busy) return;
+  if (!sample) { flash(sampleState === 'wait' ? 'Still connecting to Claude. Try again in a moment.' : 'Claude steps are not available in this view.'); return; }
+  const L = lines.get(activeId); if (!L) return;
+  const arr = ordered(), i = arr.indexOf(L);
+  let anchor = null;
+  for (let j = i; j >= 0; j--) if (arr[j].tex.trim()) { anchor = arr[j]; break; }
+  if (!anchor && act !== 'custom') { flash('Write a line first, then ask.'); return; }
+  const fillBlank = !L.tex.trim() && act !== 'verify';
+  const prompt = buildPrompt(act, anchor, instr || '');
+  const ctl = new AbortController();
+  busy = ctl; flash(''); updateToolbar();
+  const pend = el('li', 'row claude pending');
+  const pTag = el('div', 'tag', 'Claude'), pMath = el('div', 'math'), pWork = el('div', 'working');
+  const stop = el('button', 'btn', 'Stop'); stop.type = 'button'; stop.addEventListener('click', () => ctl.abort());
+  pWork.append(el('span', 'dot'), el('span', '', act === 'verify' ? 'Checking the line…' : 'Working out the step…'), stop);
+  pend.append(pTag, pMath, pWork);
+  sheet.insertBefore(pend, (fillBlank ? L : anchor || L).el.row.nextSibling);
+  try {
+    const res = await sample(prompt, {
+      signal: ctl.signal, modelTier: tier, cache: false,
+      onText: ({text}) => { const p = parseReply(text); if (act !== 'verify' && p.LATEX) renderTex(pMath, p.LATEX, null); },
+    });
+    const r = parseReply(res.text);
+    if (act === 'verify') {
+      const v = /wrong/i.test(r.VERDICT || '') ? 'wrong' : /follow/i.test(r.VERDICT || '') ? 'follows' : 'unsure';
+      anchor.rev = clean({rev: {v, note: r.NOTE || '', fix: v === 'wrong' ? (r.LATEX || '') : '', a: r.A || '', b: r.B || '', f: anchor.tex}}).rev;
+      touch(anchor, true); paint(anchor); activate(anchor.id, false);
+    } else {
+      if (!r.LATEX) { flash('Claude\'s reply had no line in it. Try again.', true); return; }
+      const data = {tex: r.LATEX.slice(0, 4000), by: 'claude', note: (r.NOTE || '').slice(0, 240), ck: r.A && r.B ? {a: r.A.slice(0, 600), b: r.B.slice(0, 600), f: r.LATEX.slice(0, 4000)} : null, rev: null};
+      let T;
+      if (fillBlank && lines.has(L.id) && !L.tex.trim()) { T = Object.assign(L, data); L.el.ta.value = L.tex; touch(L, true); paint(L); grow(L.el.ta); }
+      else T = addLine((anchor || L).id, data);
+      activate(T.id, false);
+      const num = T.ck ? numericCheck(T.ck.a, T.ck.b) : null;
+      if (num && num.s === 'fail') flash('The numeric check failed on this step. Treat it as suspect, or ask again.', true);
+    }
+    if (res.truncated) flash('Claude\'s reply was cut short. Ask for a smaller step.', true);
+  } catch (e) {
+    const code = e && e.code;
+    if (code === 'cancelled') { /* stopped by the person */ }
+    else if (OFF.has(code)) { sample = null; sampleState = 'off'; flash('Claude steps are not available in this view.'); }
+    else if (code === 'rate_limited' && e.reason === 'usage_limit') flash('You have reached your Claude usage limit for now.', true);
+    else flash(COPY[code] || 'The connection to Claude dropped. Try again.', true);
+  } finally {
+    busy = null; pend.remove(); updateToolbar();
+  }
+}
+function updateToolbar() {
+  const on = !!sample && !busy;
+  toolbar.querySelectorAll('.go').forEach(b => { b.disabled = !on; });
+  $('#askgo').disabled = !on;
+  if (!flashEl.textContent && sampleState === 'off') flash('Claude steps work when this page is open in Claude and you allow it to ask Claude.');
+}
+
+/* ---------- controls ---------- */
+const SNIPS = [['\\backslash', '\\'], ['\\{\\,\\}', '{|}'], ['\\frac{a}{b}', '\\frac{|}{}'], ['x^{n}', '^{|}'], ['x_{i}', '_{|}'], ['\\sqrt{x}', '\\sqrt{|}'],
+  ['(\\,)', '\\left(|\\right)'], ['\\sum', '\\sum_{|}^{}'], ['\\int', '\\int_{|}^{}'], ['\\cdot', '\\cdot '], ['\\infty', '\\infty'], ['\\partial', '\\partial '],
+  ['\\alpha', '\\alpha'], ['\\beta', '\\beta'], ['\\theta', '\\theta'], ['\\pi', '\\pi'], ['\\le', '\\le '], ['\\ge', '\\ge '], ['\\ne', '\\ne '], ['\\to', '\\to '], ['\\text{ab}', '\\text{|}']];
+function buildSnips() {
+  const box = $('#snips');
+  for (const [label, ins] of SNIPS) {
+    const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Insert ' + ins.replace('|', ''));
+    try { if (window.katex) katex.render(label, b, {throwOnError: true}); else b.textContent = ins.replace('|', ''); } catch (e) { b.textContent = ins.replace('|', ''); }
+    b.addEventListener('pointerdown', e => e.preventDefault());
+    b.addEventListener('click', () => {
+      const L = lines.get(activeId); if (!L) return;
+      const ta = L.el.ta, st = ta.selectionStart, en = ta.selectionEnd, at = ins.indexOf('|');
+      ta.focus(); ta.setRangeText(ins.replace('|', ''), st, en, 'end');
+      if (at >= 0) ta.setSelectionRange(st + at, st + at);
+      ta.dispatchEvent(new Event('input'));
+    });
+    box.append(b);
+  }
+}
+function setTier(t) {
+  tier = t === 'quick' ? 'quick' : 'default';
+  $('#tier-quick').setAttribute('aria-pressed', String(tier === 'quick'));
+  $('#tier-default').setAttribute('aria-pressed', String(tier === 'default'));
+  try { localStorage.setItem(LS_TIER, tier); } catch (e) {}
+}
+function bind() {
+  toolbar.querySelectorAll('.go').forEach(b => b.addEventListener('click', () => runAct(b.dataset.act)));
+  $('#askform').addEventListener('submit', e => { e.preventDefault(); const v = $('#ask').value.trim(); if (!v) { flash('Say what Claude should do with this line.'); return; } runAct('custom', v.slice(0, 500)); });
+  $('#del').addEventListener('click', () => {
+    const L = lines.get(activeId); if (!L) return;
+    const arr = ordered(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
+    removeLine(L.id); if (to) activate(to.id, false);
+  });
+  $('#add').addEventListener('click', () => { const arr = ordered(); const N = addLine(arr.length ? arr[arr.length - 1].id : null, {tex: '', by: 'you'}); activate(N.id, true); });
+  $('#tier-quick').addEventListener('click', () => setTier('quick'));
+  $('#tier-default').addEventListener('click', () => setTier('default'));
+  const copyBtn = $('#copy');
+  copyBtn.addEventListener('click', async () => {
+    const rows = ordered().filter(L => L.tex.trim()).map(L => '  ' + L.tex.trim().replace(/\s*\n\s*/g, ' '));
+    const text = '\\begin{gather*}\n' + rows.join(' \\\\\n') + '\n\\end{gather*}';
+    try { await navigator.clipboard.writeText(text); copyBtn.textContent = 'Copied'; } catch (e) { copyBtn.textContent = 'Copy blocked'; }
+    setTimeout(() => { copyBtn.textContent = 'Copy LaTeX'; }, 1600);
+  });
+  const clearBtn = $('#clear'); let armed = 0;
+  clearBtn.addEventListener('click', () => {
+    if (!armed) { clearBtn.textContent = 'Delete every line?'; armed = setTimeout(() => { armed = 0; clearBtn.textContent = 'Clear'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; clearBtn.textContent = 'Clear';
+    for (const id of [...lines.keys()]) removeLine(id);
+  });
+}
+
+/* ---------- start ---------- */
+async function init() {
+  buildSnips(); bind();
+  try { setTier(localStorage.getItem(LS_TIER)); } catch (e) { setTier('default'); }
+  const c = window.claude;
+  if (!c || typeof c.use !== 'function') { sampleState = 'off'; startLocal(); updateToolbar(); return; }
+  c.use('sample').then(s => { sample = s || null; sampleState = s ? 'on' : 'off'; updateToolbar(); }, () => { sampleState = 'off'; updateToolbar(); });
+  const slow = setTimeout(() => notice('Still connecting to your saved sheet…'), 12000);
+  let db = null;
+  try { db = await c.use('db'); } catch (e) {}
+  clearTimeout(slow); notice('');
+  if (db) startDb(db); else startLocal();
+  updateToolbar();
+}
+init();
+})();
+</script>
+</body>
+</html>
