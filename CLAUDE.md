@@ -17,8 +17,10 @@ set aside; version 1 is typed LaTeX.
 ## Layout
 
 - `index.html`: the whole app in one self-contained file (markup, CSS, script).
-- `test/smoke.js`: Playwright smoke test with Claude and storage stubbed.
-- No build step. KaTeX 0.16.9 loads from cdnjs, math.js 12.4.1 from jsDelivr.
+- `server.js`: optional local host. Serves the page, answers Claude requests
+  through the Claude Code CLI, and manages the context folder. Node only, no
+  dependencies.
+- No build step and no automated tests. KaTeX 0.16.9 loads from cdnjs, math.js 12.4.1 from jsDelivr.
 
 ## The platform dependency (read this first)
 
@@ -28,15 +30,69 @@ artifact capabilities through `window.claude.use(name)`:
 - `sample`: asks Claude on the viewer's own Claude account. This is the
   "sign in with your Claude account" part. No API key is involved.
 - `db`: a realtime document store. Lines live in collection `lines`, one
-  document per line: `{pos, tex, by: "you"|"claude", note?, ex?, ck?, rev?}`.
+  document per line: `{pos, tex, by: "you"|"claude", via?, note?, ex?, ck?, rev?, g?, dep?, br?}`.
+  Attempts (branches) are documents in the same collection:
+  `{kind: "branch", pos: -1, name, from, state: "open"|"dead"|"good"}`.
 - `ui`: lets the page draw the share/people controls in its own header.
 
 Outside claude.ai there is no `window.claude`. The page then runs in local
-mode: lines are kept in `localStorage`, and the Claude buttons are disabled.
-So opening `index.html` from disk gives live LaTeX and the numeric checker, but
-no Claude steps. To get Claude steps in a locally hosted build, `runAct()` needs
-a different backend, for example a small server that calls the Anthropic API
-with an API key. That is an open design decision, not yet made.
+mode: lines are kept in `localStorage`. Opened from disk, the Claude buttons
+are disabled.
+
+Served by `server.js` (`node server.js`, then http://127.0.0.1:8765/), the
+Claude buttons use the person's Claude subscription. The page finds
+`/api/health` and uses `localSample`, which has the same call shape as the
+artifact's `sample`. The server pipes each prompt to the Claude Code CLI
+(`claude -p`) with no tools, no settings or MCP servers, and a scratch
+directory as cwd, and streams the text back as NDJSON. Sign-in is whatever
+`claude auth login` set up. The server runs the CLI on purpose: it must never
+read the subscription's OAuth token and call the API with it directly, which
+the subscription terms do not allow for other apps. Fast maps to
+`sonnet`/`low` effort, Careful to `opus`/`high`. The server listens on
+127.0.0.1 only and refuses requests whose Host or Origin is not itself, so
+other websites cannot spend the subscription.
+
+Other models (server only): the page's Model dialog stores
+`{kind: "ollama"|"openai", url, model, key?}` in `localStorage`
+(`proofpad.backend`) and sends it with each `/api/sample` request; the server
+then calls Ollama's `/api/chat` (with `num_ctx` sized to the prompt, since
+Ollama's default window is small) or `/v1/chat/completions`, streams the text
+back in the same NDJSON shape, and strips `<think>…</think>` from thinking
+models. Context text files (`TEXT_EXT`, up to 60k characters) are put at the
+front of the prompt; other files are named only. `POST /api/models` lists a
+server's models. Lines written this way carry `via: <model>`, shown as their
+tag instead of "Claude". Fast/Careful is hidden, since it picks Claude models.
+The numeric checker reads a multi-letter name whose letters are all one-letter
+variables as their product (`3xy^2` → `3x*y^2`, split in the text so the power
+stays on the last letter), because small models write loose products.
+
+Projects (server only): `./projects`, or the folder named by `PROJECTS_DIR`;
+git ignores `projects/`. Each project is a folder `<name>/` holding
+`sheet.json` (the lines, as the array local mode would keep) and `context/`.
+The folder name is the project name, so names are checked to be one safe path
+segment (`validName`). On first start with no projects, the server makes
+`Untitled`, and when using the default folder it moves an older `./context`
+into it. API: `GET/POST /api/projects` (list, newest first / create),
+`PATCH /api/projects/<name>` (rename), `GET/PUT …/<name>/sheet` (PUT writes a
+temp file then renames), `GET/PUT/DELETE …/<name>/context` (list recursive with
+hidden files skipped / save flat names up to 50 MB / delete, paths kept inside
+the folder). There is no delete-project endpoint on purpose.
+
+In the page, `/api/health` reporting `projects` switches local mode to the
+project in `?p=` (else the newest): `startProject` loads its sheet, and
+`saveLocal` then writes the whole sheet with `putSheet` (debounced, one request
+at a time, a keepalive request on `pagehide`). If the sheet cannot be loaded
+the page goes read-only rather than overwrite the file. A sheet saved in the
+browser before projects existed is moved, once, into the first empty project
+opened (`proofpad.carried`). Switching projects reloads the page with another
+`?p=`. Tabs on the same project sync through a `BroadcastChannel`.
+
+When a project's context folder has files, `sample` (which gets the project
+name) runs the CLI with only the Read tool, cwd set to that folder, and a
+PROJECT FILES note listing them, so Claude reads what bears on the step (PDFs
+included). The stream then also carries `reset` (a new turn after a tool call)
+and `read` (file being read, shown in the pending line). Files dropped anywhere
+on the page go to the current project's context folder.
 
 The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
 (slug `c2c05d44-5b5d-46ab-85d8-8c9654d583cf`, declared capabilities
@@ -44,34 +100,66 @@ The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
 
 ## How the script is organised (`index.html`)
 
-- `renderTex`: KaTeX render. On a parse error it keeps the last good render,
-  dimmed, and shows the error under the source.
+- Line format: each line's source is LaTeX text mode, as in a document body.
+  Math goes in `$…$`, `\(…\)`, `$$…$$`, `\[…\]` or an equation-type
+  environment. `parseSource` splits a line into text and math parts; `addText`
+  draws text (paragraph breaks, `\\`, `\emph`, `\textbf`, `\textit`, escaped
+  `\$ \% \& \# \_ \{ \}`); `renderMath` draws math with KaTeX. Numbered
+  environments render unnumbered, since the sheet numbers its own lines.
+- `renderTex`: renders a whole line. A long line wraps inside its cell:
+  CSS lets KaTeX's chunks wrap, and `breakable()` rewrites `\left…\right`, bare
+  `{…}` and `\text{…}` for display so their contents can wrap too. On an
+  error (or an unclosed `$`) it keeps the last good render, dimmed, and shows
+  the error under the source.
 - `numericCheck(a, b)`: evaluates two math.js expressions at 6 positive and 6
   mixed-sign random points. Results: `pass`, `pos` (holds for positive values
   only), `fail` (with a counterexample), `na`. Uses a math.js instance with
   `import`, `evaluate`, `parse`, `simplify`, `derivative` disabled.
 - Lines: `makeRow`, `paint`, `activate`, `addLine`, `removeLine`. The toolbar
-  is one DOM node that moves into the active line.
+  (instruction box and Delete line) is one DOM node that moves into the active
+  line. There are no preset action or symbol buttons, by request. Claude is
+  asked through the instruction box, Ctrl/⌘+Enter (next step) and
+  Ctrl/⌘+Shift+Enter (check this line). The instruction box clears after each
+  successful reply. A new sheet starts with one blank line, with no example.
 - Saving: `touch` debounces, `flush` writes one whole document per line,
   `enqueue` keeps one write at a time per document. `onSnap`/`applyRemote`
   merge remote changes and never overwrite a focused or unsaved field.
-- Claude: `buildPrompt` sends the sheet plus a task. The reply is line-based
+- Claude: `buildPrompt` sends the sheet plus a task, and tells Claude to write
+  lines in the same text-plus-math format. `asLine` wraps a bare-math reply in
+  `\[…\]`. The reply is line-based
   (`LATEX:`, `NOTE:`, `A:`, `B:`, and `VERDICT:` for checks), not JSON, because
   LaTeX backslashes break JSON escaping. `A` and `B` are the math.js
   expressions the page then tests.
 - `ck.f` and `rev.f` store the LaTeX a check was made for, so a check is hidden
   once the line is edited.
-
-## Testing
-
-    npm install
-    npx playwright install chromium
-    npm test
-
-The test serves KaTeX and math.js from `node_modules`, stubs `window.claude`,
-and covers local mode, a fake database, a Claude step, a failed check and
-clearing the sheet. It was passing when this file was written. Real Claude
-calls and real cross-device sync had not been exercised at handoff.
+- Flowchart (`#flow`, the Flowchart/Sheet link in the header): the same lines
+  as boxes on a pan-and-zoom canvas. `dep` lists the ids a line follows from;
+  without it, a line follows from the non-empty line above. `g` is a box's
+  place once dragged; other boxes go under what they follow from (or at the
+  top), shifted right past any overlap (`renderFlow`). Linking refuses loops.
+  Arrange clears every `g`. `paint` and `detach` call `flowQueue`, which
+  re-renders on the next frame while the view is open. Pointer capture
+  swallows `dblclick`, so a double tap is detected in the pointer handler.
+  The view (pan and zoom) is per browser, in `localStorage`. The prompt marks
+  explicit links as `[person; follows from (2), (4)]`.
+- Attempts (branches): a line's `br` names the attempt it belongs to (none is
+  the main line); an attempt record says which line it starts `from`. The sheet
+  shows one path (`pathOf(cur)`): the main line up to the fork on the way, then
+  that attempt's lines, and so on; other rows are hidden, so the CSS counter
+  numbers the path. `cur` is per viewer in `localStorage`. Split here
+  (`splitAt`) moves the rest of the line's own attempt into a new attempt and
+  continues fresh; chips under a fork line switch attempts; the bar above the
+  sheet renames, marks (Open / Dead end / Works), promotes (`promote` swaps an
+  attempt with the lines it replaced) or deletes an attempt and its
+  sub-attempts. A line where attempts start cannot be deleted. `addLine`
+  gives a new line the attempt of the line after it on screen, else `cur`.
+  Claude gets the shown path as SHEET plus up to 4 set-aside attempts from
+  lines above the anchor under OTHER ATTEMPTS. The flowchart shows every
+  attempt, numbers each line along its own path, and fades dead ends.
+- Local mode stores each line's id with it, so links survive a reload. Changes
+  made in another tab (for example the flowchart open in its own tab) are
+  merged by `mergeSaved`: through a `storage` listener for the browser sheet,
+  and through a `BroadcastChannel` for a project.
 
 ## Known gaps and next steps
 
@@ -80,5 +168,5 @@ calls and real cross-device sync had not been exercised at handoff.
 2. The sheet is a vertical list of lines, not a free-form canvas.
 3. The numeric check trusts that `A`/`B` match the displayed LaTeX. A
    LaTeX-to-math.js converter would close that gap.
-4. One sheet only. No named sheets or history.
+4. Projects exist only with server.js; the artifact and the page opened from disk keep one sheet. No history or undo inside the app.
 5. Sums, integrals, limits and derivatives are not numerically checked.

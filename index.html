@@ -29,11 +29,28 @@ button{cursor:pointer}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:860px;margin:0 auto;padding:14px 16px 6px}
 .brand{display:flex;align-items:baseline;gap:12px;flex:1 1 auto;min-width:0}
 .brand h1{margin:0;font:400 1.5rem/1.2 var(--display);letter-spacing:.01em;text-wrap:balance}
+.projsel{min-width:0;max-width:16rem;min-height:32px;padding:4px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:500 .875rem/1.2 var(--body);align-self:center}
+.projdlg{border:1px solid var(--rule);border-radius:12px;padding:16px;background:var(--sheet);color:var(--ink);width:min(380px,calc(100vw - 32px))}
+.projdlg::backdrop{background:rgb(0 0 0 / .3)}
+.projdlg h2{margin:0 0 10px;font:600 1rem/1.3 var(--body)}
+.projdlg input{display:block;width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
+.projdlg .row2{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.projdlg .err{min-height:1.2em}
+.mkinds{border:0;margin:0 0 10px;padding:0;display:grid;gap:6px;font-size:.9375rem}
+.mkinds label{display:flex;gap:8px;align-items:baseline}
+.mfields{display:grid;gap:10px;font-size:.8125rem;color:var(--muted)}
+.mfields label{display:grid;gap:4px}
+.mfields input{color:var(--ink)}
+.mrow{display:flex;gap:8px}
+.mrow input{flex:1;min-width:0}
+.mnote{margin:0;font-size:.75rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .sync{color:var(--muted);font-size:.8125rem;white-space:nowrap}
 .tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .btn{border:1px solid var(--rule);background:var(--sheet);border-radius:8px;padding:6px 12px;font-size:.875rem;min-height:36px}
 .btn:hover{border-color:var(--muted)}
 .btn:disabled{opacity:.5;cursor:default}
+a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .seg{display:flex;border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--sheet)}
 .seg button{border:0;background:none;padding:6px 12px;font-size:.875rem;min-height:34px;color:var(--muted)}
 .seg button[aria-pressed="true"]{background:var(--ink);color:var(--sheet)}
@@ -41,6 +58,7 @@ button{cursor:pointer}
 <header class="top">
   <div class="brand">
     <h1>Proof scratchpad</h1>
+    <select id="projsel" class="projsel" aria-label="Project" hidden></select>
     <span id="sync" class="sync" role="status">Opening…</span>
   </div>
   <div class="tools">
@@ -48,6 +66,9 @@ button{cursor:pointer}
       <button type="button" id="tier-quick" aria-pressed="false" title="Quicker answers, more slips">Fast</button>
       <button type="button" id="tier-default" aria-pressed="true" title="Slower, thinks before answering">Careful</button>
     </div>
+    <button type="button" id="modelbtn" class="btn" hidden>Claude</button>
+    <a id="flowbtn" class="btn" href="#flow">Flowchart</a>
+    <button type="button" id="ctxbtn" class="btn" aria-expanded="false" aria-controls="ctx" hidden>Context</button>
     <button type="button" id="copy" class="btn">Copy LaTeX</button>
     <button type="button" id="clear" class="btn">Clear</button>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
@@ -57,6 +78,38 @@ button{cursor:pointer}
 <style>
 main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .lede{margin:0 0 14px;color:var(--muted);font-size:.9375rem;max-width:65ch}
+.nw{white-space:nowrap}
+.bbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px;padding:8px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;font-size:.875rem}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;flex:1 1 auto;min-width:0}
+.crumbs .sep{color:var(--muted)}
+.crumb{border:0;background:none;padding:2px 0;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.bbar input{flex:0 1 12rem;min-width:7rem;padding:5px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
+.bbar select{padding:5px 6px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:.875rem;min-height:34px}
+.forks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
+.forks:empty{display:none}
+.forklabel{color:var(--muted);font-size:.75rem}
+.chip{border:1px solid var(--rule);background:var(--sheet);border-radius:999px;padding:2px 10px;font-size:.8125rem;color:var(--muted)}
+.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:500}
+.chip.dead{text-decoration:line-through;text-decoration-color:var(--bad)}
+.chip.good{border-color:var(--ok)}
+.ctx{margin:0 0 14px;padding:12px 14px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px}
+.ctx.over{outline:2px dashed var(--accent);outline-offset:-2px}
+.ctxhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.ctxhead h2{margin:0;font:600 .9375rem/1.3 var(--body)}
+.ctxdir{color:var(--muted);font:400 .75rem/1.3 var(--mono);overflow-wrap:anywhere}
+.ctxnote{margin:0;color:var(--muted);font-size:.8125rem}
+.ctxlist{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.ctxlist:empty{display:none}
+.ctxlist li{display:flex;align-items:center;gap:10px;padding:4px 4px 4px 10px;border:1px solid var(--rule);border-radius:8px;font-size:.875rem}
+.ctxlist .fname{flex:1;min-width:0;overflow-wrap:anywhere;font-family:var(--mono);font-size:.8125rem}
+.ctxlist .fsize{color:var(--muted);font-size:.75rem;white-space:nowrap}
+.ctxlist .btn{min-height:30px;padding:2px 10px;font-size:.8125rem}
+.ctxdrop{display:block;padding:14px;border:1px dashed var(--muted);border-radius:8px;text-align:center;color:var(--muted);font-size:.875rem;cursor:pointer}
+.ctxdrop:hover{color:var(--ink);border-color:var(--ink)}
+.ctxpaste{display:grid;gap:8px}
+.ctxpaste textarea{width:100%;min-height:84px;resize:vertical;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 .875rem/1.45 var(--mono)}
+.ctxrow{display:flex;gap:8px}
+.ctxrow input{flex:1;min-width:0;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
 .notice{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--warn);background:var(--sheet);font-size:.875rem;border-radius:0 6px 6px 0}
 .sheet{list-style:none;margin:0;padding:0;counter-reset:eq;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
 .row{counter-increment:eq;position:relative;padding:10px 52px 10px 14px;border-bottom:1px solid var(--rule);border-left:3px solid transparent}
@@ -68,11 +121,17 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .row.active{background:var(--lift)}
 .tag{font-size:.6875rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .row.claude .tag{color:var(--pen)}
-.math{min-height:2.25rem;padding:6px 0;overflow-x:auto;overflow-y:hidden;cursor:text;border-radius:4px;font-size:1.0625rem}
-.math .katex-display{margin:0;text-align:left}
-.math .katex-display>.katex{text-align:left}
+/* Text and math share one size, as on a typeset page: KaTeX's own 1.21em scale-up moves onto the line. */
+.math{min-height:2.25rem;padding:6px 0;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;cursor:text;border-radius:4px;font:400 1.285rem/1.5 var(--display)}
+.math .katex,.rev .fix .katex{font-size:1em}
+.math .par{display:block;height:.5em}
+.math .katex-display{margin:.15em 0;text-align:left}
+/* KaTeX splits a formula into chunks at top-level relations and operators; letting those chunks wrap keeps a long line inside its cell. */
+.math .katex-display>.katex{text-align:left;white-space:normal}
+/* breakable() sizes split delimiters with an invisible copy of their contents; hide it so it adds no scroll width. */
+.vph .rlap>.inner{display:none}
 .math.stale{opacity:.45}
-.row.blank .math::before{content:"Empty line";color:var(--muted);font-size:.875rem}
+.row.blank .math::before{content:"Empty line";color:var(--muted);font:400 .875rem/1.5 var(--body)}
 .row.blank.active .math{display:none}
 .meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:2px;font-size:.8125rem;color:var(--muted)}
 .ck{font-size:.8125rem}
@@ -92,9 +151,9 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .verdict.follows{color:var(--ok)}
 .verdict.wrong{color:var(--bad)}
 .verdict.unsure{color:var(--warn)}
-.rev .fix{overflow-x:auto;padding:4px 0}
+.rev .fix{overflow-x:auto;padding:4px 0;font:400 1.15rem/1.5 var(--display)}
 .rev .fix .katex-display{margin:0;text-align:left}
-.rev .fix .katex-display>.katex{text-align:left}
+.rev .fix .katex-display>.katex{text-align:left;white-space:normal}
 .rev .rowbtns{display:flex;flex-wrap:wrap;gap:8px}
 .edit{display:none;margin-top:6px}
 .row.active .edit{display:block}
@@ -113,24 +172,28 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 @media (max-width:480px){.row{padding-right:42px}.row::after{right:8px}}
 </style>
 <main>
-  <p class="lede">Type LaTeX on a line and it compiles as you type. Ask Claude for the next step, and each step it writes is tested at random numbers wherever that is possible.</p>
+  <p class="lede">Each line is LaTeX as in a document: plain text, with math in <span class="nw">$…$</span>, <span class="nw">\[…\]</span> or an equation environment. It compiles as you type. Ask Claude for the next step, and each step it writes is tested at random numbers wherever that is possible.</p>
   <p id="notice" class="notice" role="status" hidden></p>
+  <section id="ctx" class="ctx" aria-label="Context files" hidden>
+    <div class="ctxhead"><h2>Context</h2><code id="ctxdir" class="ctxdir"></code></div>
+    <p class="ctxnote">Claude reads these when it works on a step: papers, earlier chapters, definitions. Drop PDFs or .tex files anywhere on the page, or put them in the folder above.</p>
+    <ul id="ctxlist" class="ctxlist"></ul>
+    <label class="ctxdrop" id="ctxdrop">Drop files here, or click to choose<input id="ctxfile" type="file" multiple hidden></label>
+    <form id="ctxpaste" class="ctxpaste">
+      <textarea id="ctxtext" rows="4" spellcheck="false" aria-label="Text to save as a context file" placeholder="Paste LaTeX, notes or statements of earlier results"></textarea>
+      <div class="ctxrow"><input id="ctxname" type="text" autocomplete="off" aria-label="File name" placeholder="File name, e.g. lemmas.tex"><button type="submit" class="btn">Save to context</button></div>
+    </form>
+    <p id="ctxmsg" class="flash" role="status"></p>
+  </section>
+  <div id="bbar" class="bbar" hidden></div>
   <ol id="sheet" class="sheet" aria-label="Derivation lines" hidden></ol>
-  <p id="empty" class="empty" hidden>This sheet is empty. Add a line and type LaTeX, for instance (a+b)^3.</p>
+  <p id="empty" class="empty" hidden>This sheet is empty. Add a line and type, for instance: Expand $(a+b)^3$.</p>
   <button type="button" id="add" class="add" hidden>+ New line</button>
-  <p class="keys"><kbd>Enter</kbd> new line &nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> line break in the source &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> Claude writes the next step</p>
+  <p class="keys"><kbd>Enter</kbd> new line &nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> line break in the source &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> Claude writes the next step &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> Claude checks this line</p>
 </main>
 
 <style>
 .toolbar{margin-top:8px;display:grid;gap:8px}
-.snips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}
-.snips button{flex:none;min-width:42px;height:38px;padding:0 9px;border:1px solid var(--rule);background:var(--sheet);border-radius:8px;font:400 .9375rem/1 var(--mono)}
-.snips button .katex{font-size:1em}
-.acts{display:flex;flex-wrap:wrap;gap:8px}
-.acts .go{border:1px solid var(--pen);color:var(--pen);background:var(--sheet);border-radius:8px;padding:6px 12px;min-height:38px;font-size:.875rem;font-weight:500}
-.acts .go.primary{background:var(--pen);color:var(--pen-ink);font-weight:600}
-.acts .go:disabled{opacity:.45;cursor:default}
-.acts .del{margin-left:auto}
 .ask{display:flex;gap:8px}
 .ask input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
 .ask input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
@@ -138,20 +201,99 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .flash:empty{display:none}
 .flash.bad{color:var(--bad)}
 </style>
+<style>
+/* Flowchart: the same lines as boxes on a pannable, zoomable canvas, linked by "follows from" arrows. */
+.flow{position:fixed;left:0;right:0;bottom:0;top:var(--flow-top,64px);display:flex;flex-direction:column;background:var(--paper);border-top:1px solid var(--rule)}
+.flowbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--sheet)}
+.flowbar .btn{min-height:32px;padding:4px 10px}
+.fpct{min-width:3.2em;text-align:center;color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums}
+.fhint{color:var(--muted);font-size:.75rem;flex:1 1 260px}
+.fmsg{color:var(--bad);font-size:.8125rem}
+.fmsg:empty{display:none}
+.fview{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab;background-image:radial-gradient(var(--rule) 1.2px,transparent 1.2px)}
+.fview.panning{cursor:grabbing}
+.fworld{position:absolute;left:0;top:0;transform-origin:0 0}
+.fedges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.fedges .e{fill:none;stroke:var(--muted);stroke-width:1.6}
+.fedges .e.auto{opacity:.55}
+.fedges .e.sel{stroke:var(--bad);stroke-width:2.6;opacity:1}
+.fedges .e.temp{stroke:var(--accent);stroke-dasharray:5 4}
+.fedges .hit{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
+.fedges marker path{fill:var(--muted)}
+.fnode{position:absolute;left:0;top:0;width:max-content;min-width:120px;max-width:460px;padding:8px 34px 12px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;box-shadow:0 1px 3px rgb(0 0 0 / .08);cursor:move;user-select:none;-webkit-user-select:none}
+.fnode.claude{border-left:3px solid var(--pen)}
+.fnode.dead{opacity:.5}
+.fnode.good{border-color:var(--ok)}
+.fnode.bad{border-color:var(--bad)}
+.fnode.target{outline:2px solid var(--accent);outline-offset:2px}
+.fnode:focus-visible{outline:2px solid var(--accent)}
+.fnum{position:absolute;right:9px;top:9px;color:var(--muted);font:400 .875rem/1 var(--display)}
+.ftag{font-size:.625rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.fnode.claude .ftag{color:var(--pen)}
+.ftag:empty{display:none}
+.fm{font:400 1.15rem/1.45 var(--display)}
+.fm .katex{font-size:1em}
+.fm .katex-display{margin:.1em 0;text-align:left}
+.fm .katex-display>.katex{text-align:left;white-space:normal}
+.fm .par{display:block;height:.4em}
+.fck{position:absolute;right:11px;top:28px;width:8px;height:8px;border-radius:50%}
+.fck.pass{background:var(--ok)}.fck.pos{background:var(--warn)}.fck.fail{background:var(--bad)}
+.fdot{position:absolute;left:50%;bottom:-8px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--sheet);border:2px solid var(--accent);cursor:crosshair}
+.fdel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);min-height:0;padding:2px 10px;border-radius:999px;border:1px solid var(--bad);background:var(--sheet);color:var(--bad);font-size:.8125rem;white-space:nowrap}
+.fempty{position:absolute;inset:40% 16px auto;text-align:center;color:var(--muted)}
+</style>
+<section id="flow" class="flow" aria-label="Flowchart" hidden>
+  <div class="flowbar">
+    <button type="button" id="fz-out" class="btn" aria-label="Zoom out">−</button><span id="fz-pct" class="fpct">100%</span><button type="button" id="fz-in" class="btn" aria-label="Zoom in">+</button>
+    <button type="button" id="fz-fit" class="btn">Fit</button>
+    <button type="button" id="f-arrange" class="btn">Arrange</button>
+    <span class="fhint">Drag boxes to place them. Drag a box's dot onto another box to link them. Click a link to remove it. Double-click a box to edit it.</span>
+    <span id="fmsg" class="fmsg" role="status"></span>
+  </div>
+  <div id="fview" class="fview">
+    <div id="fworld" class="fworld">
+      <svg id="fedges" class="fedges" width="1" height="1" aria-hidden="true"><defs><marker id="farrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs><g id="fpaths"></g></svg>
+    </div>
+    <p id="fempty" class="fempty" hidden>No lines yet. Write some on the sheet.</p>
+  </div>
+</section>
+
+<dialog id="projdlg" class="projdlg">
+  <form id="projform">
+    <h2 id="projdlgt">New project</h2>
+    <input id="projname" type="text" autocomplete="off" maxlength="60" aria-label="Project name" placeholder="Project name">
+    <p id="projerr" class="err" role="status"></p>
+    <div class="row2"><button type="button" class="btn" id="projcancel">Cancel</button><button type="submit" class="btn" id="projok">Create</button></div>
+  </form>
+</dialog>
+
+<dialog id="modeldlg" class="projdlg">
+  <form id="modelform">
+    <h2>Model</h2>
+    <fieldset class="mkinds"><legend class="sr">Which model writes the steps</legend>
+      <label><input type="radio" name="mk" value="claude"> Claude, with your subscription</label>
+      <label><input type="radio" name="mk" value="ollama"> Ollama</label>
+      <label><input type="radio" name="mk" value="openai"> OpenAI-compatible server (llama.cpp, vLLM, LM Studio…)</label>
+    </fieldset>
+    <div id="mfields" class="mfields">
+      <label>Server address<input id="murl" type="url" autocomplete="off" placeholder="http://127.0.0.1:11434"></label>
+      <label>Model<span class="mrow"><input id="mmodel" type="text" autocomplete="off" list="mlist" placeholder="qwen2.5:latest"><button type="button" class="btn" id="mload">Load list</button></span></label>
+      <datalist id="mlist"></datalist>
+      <label id="mkeyrow">API key, if the server needs one<input id="mkey" type="password" autocomplete="off"></label>
+      <p class="mnote">Text files in the project's context go into the prompt; PDFs are listed by name only. Saved in this browser.</p>
+    </div>
+    <p id="merr" class="err" role="status"></p>
+    <div class="row2"><button type="button" class="btn" id="mcancel">Cancel</button><button type="submit" class="btn">Save</button></div>
+  </form>
+</dialog>
+
 <div id="park" hidden>
   <div id="toolbar" class="toolbar">
-    <div id="snips" class="snips" role="group" aria-label="Insert LaTeX"></div>
-    <div class="acts" role="group" aria-label="Ask Claude">
-      <button type="button" class="go primary" data-act="next">Next step</button>
-      <button type="button" class="go" data-act="expand">Expand</button>
-      <button type="button" class="go" data-act="simplify">Simplify</button>
-      <button type="button" class="go" data-act="factor">Factor</button>
-      <button type="button" class="go" data-act="verify">Check this line</button>
-      <button type="button" id="del" class="btn del">Delete line</button>
-    </div>
     <form id="askform" class="ask">
-      <input id="ask" type="text" autocomplete="off" autocapitalize="off" aria-label="Tell Claude what to do with this line" placeholder="Or say what to do: integrate by parts, substitute u = x^2">
+      <input id="ask" type="text" autocomplete="off" autocapitalize="off" aria-label="Tell Claude what to do with this line" placeholder="Tell Claude what to do: integrate by parts, substitute u = x^2">
       <button type="submit" class="btn" id="askgo">Do it</button>
+      <button type="button" id="split" class="btn" title="Keep the lines below as a separate attempt and continue from this line">Split here</button>
+      <button type="button" id="del" class="btn">Delete line</button>
     </form>
     <p id="flash" class="flash" role="status"></p>
   </div>
@@ -166,37 +308,141 @@ const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const sheet = $('#sheet'), toolbar = $('#toolbar'), park = $('#park'), flashEl = $('#flash'), noticeEl = $('#notice'), syncEl = $('#sync');
 
-const lines = new Map();            // id -> line {id,pos,tex,by,note,ex,ck,rev,ver,dirty,el}
+const lines = new Map();            // id -> line {id,pos,tex,by,note,ex,ck,rev,g,dep,br,ver,dirty,el}
+const branches = new Map();         // id -> attempt {id,name,from,state}; stored beside the lines as kind: 'branch'
+let cur = '';                       // the attempt being viewed; '' is the main line
 const protectedNew = new Set();     // created here, not yet seen in a snapshot
 const goneIds = new Set();          // deleted here, may still appear in a snapshot
 let activeId = null, mode = 'loading', col = null, readOnly = false, shown = false, loadTimer = 0;
 let sample = null, sampleState = 'wait', busy = null, tier = 'default';
+let project = null;                 // the project this page shows, when served by server.js
+let backend = {kind: 'claude'};     // or {kind: 'ollama'|'openai', url, model, key}: another model, via server.js
 const LS_LINES = 'proofpad.lines.v1', LS_TIER = 'proofpad.tier';
 
-const EXAMPLE = [
-  {pos: 1, tex: '(a+b)^3', by: 'you', ex: true},
-  {pos: 2, tex: 'a^3 + 3a^2 b + 3ab^2 + b^3', by: 'claude', note: 'binomial theorem', ex: true,
-   ck: {a: '(a+b)^3', b: 'a^3 + 3*a^2*b + 3*a*b^2 + b^3', f: 'a^3 + 3a^2 b + 3ab^2 + b^3'}},
-];
-
 /* ---------- LaTeX ---------- */
-function renderTex(target, tex, errEl) {
-  tex = tex.trim();
-  if (!tex) { target.replaceChildren(); target.classList.remove('stale'); if (errEl) errEl.textContent = ''; return true; }
-  if (!window.katex) { target.textContent = tex; return true; }
-  const tmp = document.createElement('div');
-  try {
-    katex.render(tex, tmp, {displayMode: true, throwOnError: true, strict: 'ignore'});
-    target.replaceChildren(...tmp.childNodes);
-    target.classList.remove('stale');
-    if (errEl) errEl.textContent = '';
-    return true;
-  } catch (e) {
+// KaTeX can only wrap a formula after a relation or operator at its top level, so a long
+// \left(…\right), bare {…} or \text{…} would be one unbreakable block. breakable() rewrites
+// those, for display only, so their contents sit at the top level and wrap with the rest.
+const SCOPED = /\\(over|atop|choose|above|brace|brack|displaystyle|textstyle|scriptstyle|scriptscriptstyle|rm|bf|it|sf|tt|cal|frak|color|tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge|Huge)(?![a-zA-Z])/;
+function tok(s, i) {
+  if (s[i] !== '\\') return [s[i], i + 1];
+  let j = i + 1;
+  if (/[a-zA-Z]/.test(s[j] || '')) { while (/[a-zA-Z]/.test(s[j] || '')) j++; return [s.slice(i, j), j]; }
+  return [s.slice(i, i + 2), i + 2];
+}
+function skipWs(s, i) { while (/\s/.test(s[i] || '')) i++; return i; }
+function groupEnd(s, i) {
+  for (let j = i, d = 0; j < s.length;) { const [t, n] = tok(s, j); if (t === '{') d++; else if (t === '}' && --d === 0) return n; j = n; }
+  return -1;
+}
+function leftRight(s, i) {
+  const a = skipWs(s, tok(s, i)[1]); if (a >= s.length) return null;
+  const [d1, from] = tok(s, a);
+  for (let j = from, depth = 1, middle = false; j < s.length;) {
+    const [t, n] = tok(s, j);
+    if (t === '\\left') depth++;
+    else if (t === '\\middle' && depth === 1) middle = true;
+    else if (t === '\\right' && --depth === 0) {
+      const b = skipWs(s, n); if (b >= s.length) return null;
+      const [d2, end] = tok(s, b), X = s.slice(from, j);
+      if (middle || !X.trim()) return {out: s.slice(i, end), end};
+      const ph = '\\htmlClass{vph}{\\vphantom{' + X + '}}';
+      return {out: '\\mathopen{\\left' + d1 + ph + '\\right.}' + breakable(X) + '\\mathclose{\\left.' + ph + '\\right' + d2 + '}', end};
+    }
+    j = n;
+  }
+  return null;
+}
+function breakable(s) {
+  if (/\\begin(?![a-zA-Z])/.test(s)) return s;
+  let out = '', last = '', i = 0;
+  while (i < s.length) {
+    const [t, n] = tok(s, i);
+    if (/\s/.test(t)) { out += t; i = n; continue; }
+    const afterOp = !last || /^[-+=<>,;(|!]$/.test(last);
+    if (t === '{') {
+      const e = groupEnd(s, i); if (e < 0) return s;
+      const inner = s.slice(i + 1, e - 1);
+      out += afterOp && !SCOPED.test(inner) ? breakable(inner) : s.slice(i, e);
+      last = '}'; i = e; continue;
+    }
+    if (t === '\\left') {
+      const m = leftRight(s, i); if (!m) return s;
+      out += m.out; last = ')'; i = m.end; continue;
+    }
+    if (t === '\\text' && s[skipWs(s, n)] === '{' && !/^([_^]|\\[a-zA-Z]+)$/.test(last) || t === '\\text' && /^\\q?quad$/.test(last)) {
+      const j = skipWs(s, n), e = groupEnd(s, j); if (e < 0) return s;
+      const inner = s.slice(j + 1, e - 1);
+      out += /^[^\\{}$]*$/.test(inner) ? inner.split(/(?<=\s)(?=\S)/).map(w => '\\text{' + w + '}').join('\\allowbreak ') : s.slice(i, e);
+      last = '}'; i = e; continue;
+    }
+    out += t; last = t; i = n;
+  }
+  return out;
+}
+// A line's source is LaTeX text mode, as in a document body: math goes in $…$, \(…\), $$…$$, \[…\]
+// or an equation-type environment. parseSource splits it into text and math parts.
+const MATH_ENV = /^(equation|align|gather|alignat|multline|eqnarray|flalign)\*?$/;
+function parseSource(s) {
+  const parts = []; let text = '', i = 0;
+  const closeAt = (from, end) => { for (let j = from; j < s.length;) { if (s.startsWith(end, j)) return j; j += s[j] === '\\' ? 2 : 1; } return -1; };
+  while (i < s.length) {
+    let open = null, end = '', display = false;
+    if (s.startsWith('$$', i)) { open = '$$'; end = '$$'; display = true; }
+    else if (s[i] === '$') { open = '$'; end = '$'; }
+    else if (s.startsWith('\\[', i)) { open = '\\['; end = '\\]'; display = true; }
+    else if (s.startsWith('\\(', i)) { open = '\\('; end = '\\)'; }
+    else { const m = /^\\begin\{([a-zA-Z]+\*?)\}/.exec(s.slice(i, i + 40)); if (m && MATH_ENV.test(m[1])) { open = m[0]; end = '\\end{' + m[1] + '}'; display = true; } }
+    if (open === null) { const n = s[i] === '\\' ? 2 : 1; text += s.slice(i, i + n); i += n; continue; }
+    if (text) parts.push({math: false, tex: text}); text = '';
+    const env = open.startsWith('\\begin'), from = i + open.length, j = closeAt(from, end), to = j < 0 ? s.length : j;
+    parts.push({math: true, display, tex: env ? s.slice(i, j < 0 ? s.length : j + end.length) : s.slice(from, to)});
+    if (j < 0) return {parts, err: 'Missing ' + end + ' to close the math started with ' + open};
+    i = j + end.length;
+  }
+  if (text) parts.push({math: false, tex: text});
+  return {parts, err: ''};
+}
+function addText(box, t) {
+  t.split(/\n[ \t]*\n/).forEach((p, k) => {
+    if (k) box.append(el('span', 'par'));
+    const re = /\\(textbf|emph|textit)\{([^{}]*)\}|\\\\|\\([$%&#_{}])|~/g; let last = 0, m;
+    while ((m = re.exec(p))) {
+      box.append(p.slice(last, m.index)); last = re.lastIndex;
+      if (m[1]) box.append(el(m[1] === 'textbf' ? 'strong' : 'em', '', m[2]));
+      else if (m[0] === '\\\\') box.append(document.createElement('br'));
+      else box.append(m[3] || ' ');
+    }
+    box.append(p.slice(last));
+  });
+}
+function renderMath(box, tex, display) {
+  const opts = {displayMode: display, throwOnError: true, strict: 'ignore', trust: c => c.command === '\\htmlClass' && c.class === 'vph'};
+  // The sheet numbers its own lines, so numbered environments render unnumbered.
+  if (display) tex = tex.replace(/\\(begin|end)\{(equation|align|gather|alignat)\}/g, (m, a, b) => `\\${a}{${b}*}`);
+  try { katex.render(breakable(tex), box, opts); } catch (e) { katex.render(tex, box, opts); }
+}
+function renderTex(target, src, errEl) {
+  src = src.trim();
+  if (!src) { target.replaceChildren(); target.classList.remove('stale'); if (errEl) errEl.textContent = ''; return true; }
+  if (!window.katex) { target.textContent = src; return true; }
+  const tmp = document.createElement('div'), {parts, err} = parseSource(src);
+  let msg = err;
+  for (const p of parts) {
+    if (!p.math) { addText(tmp, p.tex); continue; }
+    const box = el('span'); tmp.append(box);
+    try { renderMath(box, p.tex, p.display); } catch (e) { msg = msg || String(e && e.message || e).replace(/^KaTeX parse error:\s*/, ''); }
+  }
+  if (msg) {
     target.classList.add('stale');
-    if (!target.childNodes.length) target.textContent = tex;
-    if (errEl) errEl.textContent = 'Not compiling yet: ' + String(e && e.message || e).replace(/^KaTeX parse error:\s*/, '');
+    if (!target.childNodes.length) target.textContent = src;
+    if (errEl) errEl.textContent = 'Not compiling yet: ' + msg;
     return false;
   }
+  target.replaceChildren(...tmp.childNodes);
+  target.classList.remove('stale');
+  if (errEl) errEl.textContent = '';
+  return true;
 }
 
 /* ---------- numeric spot check ---------- */
@@ -229,6 +475,13 @@ function runCheck(a, b) {
   if (!C) return {s: 'na', why: 'The checker did not load.'};
   let na, nb;
   try { na = C.parse(a); nb = C.parse(b); } catch (e) { return {s: 'na', why: 'The expressions could not be read.'}; }
+  // "3xy^2" parses as a variable named xy. When every letter of such a name is a one-letter variable
+  // used elsewhere, it is read as the product x*y, so loose notation cannot fake a failed check.
+  const singles = new Set();
+  for (const node of [na, nb]) node.traverse((n, path) => { if (n.isSymbolNode && path !== 'fn' && n.name.length === 1) singles.add(n.name); });
+  // Split in the text, so a power stays on the last letter: "xy^2" becomes "x*y^2", not "(x*y)^2".
+  const split = t => t.replace(/[A-Za-z][A-Za-z0-9_]*(?!\s*\()/g, w => w.length > 1 && !CONSTS.has(w) && !(w in C.m) && [...w].every(c => singles.has(c)) ? [...w].join('*') : w);
+  try { na = C.parse(split(a)); nb = C.parse(split(b)); } catch (e) {}
   const vars = new Set();
   for (const node of [na, nb]) node.traverse((n, path) => { if (n.isSymbolNode && path !== 'fn' && !CONSTS.has(n.name)) vars.add(n.name); });
   let ca, cb;
@@ -286,37 +539,47 @@ function clean(d) {
     ? {a: str(d.ck.a, 600), b: str(d.ck.b, 600), f: str(d.ck.f, 4000)} : null;
   const r = d.rev && typeof d.rev === 'object' ? d.rev : null;
   const rev = r ? {v: ['follows', 'wrong', 'unsure'].includes(r.v) ? r.v : 'unsure', note: str(r.note, 300), fix: str(r.fix, 4000), a: str(r.a, 600), b: str(r.b, 600), f: str(r.f, 4000)} : null;
-  return {pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', note: str(d.note, 240), ex: d.ex === true, ck, rev};
+  // Flowchart: g is where the person placed the line; dep lists the lines it follows from (absent: the line above).
+  const g = d.g && typeof d.g === 'object' && Number.isFinite(+d.g.x) && Number.isFinite(+d.g.y) ? {x: Math.round(+d.g.x), y: Math.round(+d.g.y)} : null;
+  const dep = Array.isArray(d.dep) ? d.dep.filter(x => typeof x === 'string' && x.length < 64).slice(0, 24) : null;
+  // br: the attempt (branch) the line belongs to; absent for the main line.
+  const br = typeof d.br === 'string' && d.br && d.br.length < 64 ? d.br : null;
+  // via: the model that wrote the line, when it was not Claude.
+  return {pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', via: str(d.via, 60), note: str(d.note, 240), ex: d.ex === true, ck, rev, g, dep, br};
 }
 function toDoc(L) {
   const o = {pos: L.pos, tex: L.tex, by: L.by};
   if (L.note) o.note = L.note;
+  if (L.via) o.via = L.via;
   if (L.ex) o.ex = true;
   if (L.ck) o.ck = L.ck;
   if (L.rev) o.rev = L.rev;
+  if (L.g) o.g = L.g;
+  if (L.dep) o.dep = L.dep;
+  if (L.br) o.br = L.br;
   return o;
 }
 function grow(ta) { if (!ta.offsetParent) return; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
 
 function makeRow(L) {
   const row = el('li', 'row'); row.dataset.id = L.id;
-  const tag = el('div', 'tag'), mathEl = el('div', 'math'), meta = el('div', 'meta'), rev = el('div', 'rev'), edit = el('div', 'edit');
+  const tag = el('div', 'tag'), mathEl = el('div', 'math'), meta = el('div', 'meta'), rev = el('div', 'rev'), edit = el('div', 'edit'), forks = el('div', 'forks');
   mathEl.tabIndex = 0; mathEl.setAttribute('role', 'button'); mathEl.setAttribute('aria-label', 'Edit this line');
   const ta = document.createElement('textarea');
   ta.id = 'src-' + L.id; ta.rows = 1; ta.spellcheck = false; ta.autocomplete = 'off';
   ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocorrect', 'off');
-  ta.setAttribute('aria-label', 'LaTeX source'); ta.placeholder = 'Type LaTeX, e.g. \\frac{x^2-1}{x-1}';
+  ta.setAttribute('aria-label', 'LaTeX source'); ta.placeholder = 'Text, with math in $…$ or \\[…\\], e.g. Let $f(x) = x^2$.';
   ta.value = L.tex;
   const err = el('p', 'err'), slot = el('div', 'slot');
   edit.append(ta, err, slot);
-  row.append(tag, mathEl, meta, rev, edit);
-  L.el = {row, tag, math: mathEl, meta, rev, ta, err, slot};
+  row.append(tag, mathEl, meta, rev, forks, edit);
+  L.el = {row, tag, math: mathEl, meta, rev, forks, ta, err, slot};
   mathEl.addEventListener('click', () => activate(L.id, true));
   mathEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(L.id, true); } });
   ta.addEventListener('focus', () => activate(L.id, false));
   ta.addEventListener('input', () => { L.tex = ta.value; touch(L); grow(ta); paint(L); });
   ta.addEventListener('keydown', e => onKey(e, L));
-  paint(L); placeRow(L);
+  paint(L); placeRow(L); pathQueue();
 }
 function placeRow(L) {
   const arr = ordered(), next = arr[arr.indexOf(L) + 1];
@@ -326,9 +589,10 @@ function paint(L) {
   const E = L.el, has = !!L.tex.trim();
   E.row.classList.toggle('claude', L.by === 'claude');
   E.row.classList.toggle('blank', !has);
-  E.tag.textContent = L.by === 'claude' ? (L.ex ? 'Claude · example' : 'Claude') : (L.ex ? 'Example' : '');
+  E.tag.textContent = L.by === 'claude' ? (L.via || 'Claude') : '';
   E.tag.hidden = !E.tag.textContent;
   renderTex(E.math, L.tex, E.err);
+  flowQueue();
   E.meta.replaceChildren();
   if (L.by === 'claude' && has) {
     if (L.note) E.meta.append(el('span', 'note', L.note));
@@ -371,12 +635,12 @@ function activate(id, focus) {
 }
 function onKey(e, L) {
   if (e.isComposing) return;
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runAct('next'); }
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runAct(e.shiftKey ? 'verify' : 'next'); }
   else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const N = addLine(L.id, {tex: '', by: 'you'}); activate(N.id, true); }
   else if (e.key === 'Backspace' && !L.el.ta.value && lines.size > 1) {
     e.preventDefault();
-    const arr = ordered(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
-    removeLine(L.id); if (to) activate(to.id, true);
+    const arr = curPath(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
+    if (removeLine(L.id) && to) activate(to.id, true);
   }
 }
 function posAfter(afterId) {
@@ -387,7 +651,12 @@ function posAfter(afterId) {
   return arr[i + 1] ? (arr[i].pos + arr[i + 1].pos) / 2 : arr[i].pos + 1;
 }
 function addLine(afterId, data) {
-  const L = Object.assign({id: newId(), pos: posAfter(afterId), tex: '', by: 'you', note: '', ex: false, ck: null, rev: null, ver: 0, dirty: false}, data);
+  if (!('br' in data)) {
+    // A new line joins the attempt of the line that follows it on screen, or the attempt being viewed.
+    const p = curPath(), next = p[p.findIndex(x => x.id === afterId) + 1];
+    data = Object.assign({br: (next ? brOf(next) : cur) || null}, data);
+  }
+  const L = Object.assign({id: newId(), pos: posAfter(afterId), tex: '', by: 'you', note: '', ex: false, ck: null, rev: null, g: null, dep: null, br: null, ver: 0, dirty: false}, data);
   lines.set(L.id, L); protectedNew.add(L.id); makeRow(L); touch(L, true); refreshEmpty();
   return L;
 }
@@ -396,17 +665,147 @@ function detach(id) {
   if (L.el.row.contains(toolbar)) park.append(toolbar);
   L.el.row.remove(); lines.delete(id); clearTimeout(timers.get(id)); timers.delete(id);
   if (activeId === id) activeId = null;
-  refreshEmpty();
+  refreshEmpty(); flowQueue(); pathQueue();
 }
-function removeLine(id) {
-  if (!lines.has(id)) return;
+function removeLine(id, force) {
+  if (!lines.has(id)) return false;
+  if (!force && [...branches.values()].some(b => b.from === id)) { flash('Other attempts start from this line. Delete those attempts first.', true); return false; }
   detach(id); protectedNew.delete(id);
   if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
   else if (mode === 'local') saveLocal();
+  return true;
 }
 function refreshEmpty() {
   if (!shown) return;
-  sheet.hidden = lines.size === 0; $('#empty').hidden = lines.size !== 0; $('#add').hidden = false;
+  const n = curPath().length;
+  sheet.hidden = n === 0; $('#empty').hidden = n !== 0; $('#add').hidden = false;
+}
+
+/* ---------- attempts (branches) ---------- */
+// An attempt starts after a line (from) and holds the lines whose br is its id. The lines shown are a
+// path: the main line up to the first fork on the way, then that attempt's lines, and so on.
+// Splitting at a line moves everything below it on that line's own attempt into a new, kept attempt.
+const LS_BRANCH = () => 'proofpad.branch:' + (project || '');
+const BSTATE = {open: '', dead: ' ✗', good: ' ✓'};
+const cleanBranch = d => ({id: d.id, name: str(d.name, 60) || 'Attempt', from: str(d.from, 64), state: ['open', 'dead', 'good'].includes(d.state) ? d.state : 'open'});
+const branchDoc = b => ({kind: 'branch', pos: -1, name: b.name, from: b.from, state: b.state});
+const brOf = L => L.br && branches.has(L.br) ? L.br : '';
+const parentOf = id => { const b = branches.get(id), f = b && lines.get(b.from); return f ? brOf(f) : ''; };
+const ownLines = id => ordered().filter(L => brOf(L) === id);
+function pathOf(id) {
+  const chain = [id];
+  while (chain[0] && chain.length < 50) chain.unshift(parentOf(chain[0]));
+  if (chain[0]) return ownLines(id);          // a broken chain shows the attempt's own lines
+  let out = [];
+  chain.forEach((b, i) => {
+    const next = branches.get(chain[i + 1]), fork = next && lines.get(next.from);
+    out = out.concat(fork ? ownLines(b).filter(L => L.pos <= fork.pos) : ownLines(b));
+  });
+  return out;
+}
+const curPath = () => pathOf(cur);
+function saveBranch(b) {
+  if (mode === 'db' && !readOnly) { protectedNew.add(b.id); enqueue(b.id, () => col.doc(b.id).set(branchDoc(b))).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+}
+function dropBranch(id) {
+  if (!branches.delete(id)) return;
+  if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+}
+function setCur(id) {
+  cur = id && branches.has(id) ? id : '';
+  try { localStorage.setItem(LS_BRANCH(), cur); } catch (e) {}
+  refreshPath();
+}
+let pathRaf = 0;
+function pathQueue() { if (!pathRaf) pathRaf = requestAnimationFrame(() => { pathRaf = 0; refreshPath(); }); }
+function refreshPath() {
+  if (cur && !branches.has(cur)) cur = '';
+  const p = curPath(), on = new Set(p.map(L => L.id));
+  for (const L of lines.values()) { L.el.row.hidden = !on.has(L.id); L.el.forks.replaceChildren(); }
+  // Under a line where attempts part, one chip per attempt; the one shown is pressed.
+  p.forEach((L, i) => {
+    const kids = [...branches.values()].filter(b => b.from === L.id);
+    if (!kids.length) return;
+    const own = brOf(L), shownBr = p[i + 1] ? brOf(p[i + 1]) : cur;
+    const ob = branches.get(own);
+    const opts = [{id: own, name: ob ? ob.name : 'Main line', state: ob ? ob.state : 'open', n: ownLines(own).filter(x => x.pos > L.pos).length}]
+      .concat(kids.map(b => ({id: b.id, name: b.name, state: b.state, n: ownLines(b.id).length})));
+    L.el.forks.append(el('span', 'forklabel', 'Attempts from here:'));
+    for (const o of opts) {
+      const c = el('button', 'chip ' + o.state, o.name + BSTATE[o.state] + ' · ' + o.n + (o.n === 1 ? ' line' : ' lines'));
+      c.type = 'button'; c.setAttribute('aria-pressed', String(o.id === shownBr));
+      c.addEventListener('click', () => { if (o.id !== shownBr) { setCur(o.id); const q = curPath(), last = q[q.length - 1]; if (last) activate(last.id, false); } });
+      L.el.forks.append(c);
+    }
+  });
+  renderBranchBar();
+  refreshEmpty();
+  if (shown && (!activeId || !on.has(activeId)) && p.length) activate(p[p.length - 1].id, false);
+  flowQueue();
+}
+let barKey = '';
+function renderBranchBar() {
+  const bar = $('#bbar'), b = branches.get(cur);
+  bar.hidden = !branches.size;
+  const chain = []; for (let x = cur; x && chain.length < 50; x = parentOf(x)) chain.unshift(x);
+  const key = JSON.stringify([cur, chain.map(x => [x, branches.get(x).name, branches.get(x).state])]);
+  if (key === barKey || bar.contains(document.activeElement)) return;
+  barKey = key; bar.replaceChildren();
+  const crumbs = el('nav', 'crumbs'); crumbs.setAttribute('aria-label', 'Attempt');
+  ['', ...chain].forEach((x, i, all) => {
+    if (i) crumbs.append(el('span', 'sep', '›'));
+    const name = x ? branches.get(x).name : 'Main line';
+    if (i === all.length - 1) crumbs.append(el('strong', '', name));
+    else { const a = el('button', 'crumb', name); a.type = 'button'; a.addEventListener('click', () => setCur(x)); crumbs.append(a); }
+  });
+  bar.append(crumbs);
+  if (!b) return;
+  const name = el('input'); name.value = b.name; name.maxLength = 60; name.setAttribute('aria-label', 'Attempt name');
+  name.addEventListener('change', () => { b.name = name.value.trim() || b.name; saveBranch(b); barKey = ''; refreshPath(); });
+  const st = el('select'); st.setAttribute('aria-label', 'Attempt status');
+  for (const [v, t] of [['open', 'Open'], ['dead', 'Dead end'], ['good', 'Works']]) { const o = el('option', '', t); o.value = v; st.append(o); }
+  st.value = b.state;
+  st.addEventListener('change', () => { b.state = st.value; saveBranch(b); barKey = ''; refreshPath(); });
+  const use = el('button', 'btn', 'Use this attempt'); use.type = 'button';
+  use.title = 'Swap this attempt with the lines it replaced, so it continues the line above';
+  use.addEventListener('click', () => promote(b.id));
+  const del = el('button', 'btn', 'Delete attempt'); del.type = 'button'; let armed = 0;
+  del.addEventListener('click', () => {
+    if (!armed) { del.textContent = 'Delete its lines?'; armed = setTimeout(() => { armed = 0; del.textContent = 'Delete attempt'; }, 4000); return; }
+    clearTimeout(armed); deleteAttempt(b.id);
+  });
+  bar.append(name, st, use, del);
+}
+function splitAt(L) {
+  const own = brOf(L), rest = ownLines(own).filter(x => x.pos > L.pos);
+  if (!rest.length) { flash('Nothing below this line to set aside yet.'); return; }
+  const b = {id: newId(), name: 'Attempt ' + ([...branches.values()].filter(x => x.from === L.id).length + 1), from: L.id, state: 'open'};
+  branches.set(b.id, b); saveBranch(b);
+  for (const x of rest) { x.br = b.id; touch(x, true); }
+  setCur(own);
+  const N = addLine(L.id, {tex: '', by: 'you', br: own || null});
+  refreshPath(); activate(N.id, true);
+  flash('The lines below were kept as "' + b.name + '". Switch to them with the chips under this line.');
+}
+// Swap an attempt with the lines it was set aside from, so it becomes the continuation of its parent.
+function promote(id) {
+  const b = branches.get(id), fork = b && lines.get(b.from); if (!fork) return;
+  const par = brOf(fork), mine = ownLines(id), theirs = ownLines(par).filter(x => x.pos > fork.pos);
+  for (const x of mine) { x.br = par || null; touch(x, true); }
+  for (const x of theirs) { x.br = id; touch(x, true); }
+  if (theirs.length) { b.name = 'Replaced ' + (par ? branches.get(par).name : 'main line'); b.state = 'open'; saveBranch(b); }
+  else dropBranch(id);
+  barKey = ''; setCur(par);
+}
+function deleteAttempt(id) {
+  const gone = new Set([id]);
+  for (let grew = true; grew;) { grew = false; for (const b of branches.values()) if (!gone.has(b.id) && gone.has(brOf(lines.get(b.from) || {}))) { gone.add(b.id); grew = true; } }
+  const par = parentOf(id), doomed = [...lines.values()].filter(L => gone.has(brOf(L)));
+  for (const x of gone) dropBranch(x);
+  for (const L of doomed) removeLine(L.id, true);
+  setCur(par);
 }
 
 /* ---------- saving ---------- */
@@ -429,10 +828,56 @@ function writeFailed(e) {
   else notice('A change could not be saved. Edit the line again to retry.');
   setSync();
 }
-function saveLocal() { try { localStorage.setItem(LS_LINES, JSON.stringify(ordered().map(toDoc))); } catch (e) {} }
+// The whole sheet is saved at once: to the project's sheet.json when served by server.js, else to this
+// browser. Ids are stored too, so flowchart links survive a reload.
+const sheetData = () => ordered().map(L => Object.assign({id: L.id}, toDoc(L))).concat([...branches.values()].map(b => Object.assign({id: b.id}, branchDoc(b))));
+function saveLocal() {
+  if (project) { if (!readOnly) queueProjectSave(); return; }
+  try { localStorage.setItem(LS_LINES, JSON.stringify(sheetData())); } catch (e) {}
+}
+const savedId = (d, i) => typeof d.id === 'string' && /^[\w-]{1,64}$/.test(d.id) && !lines.has(d.id) ? d.id : newId() + i;
+// Another tab of this page (say, the flowchart) saved: merge its lines as if they came from the database.
+function mergeSaved(saved) {
+  if (mode !== 'local' || !Array.isArray(saved)) return;
+  const seen = new Set();
+  branches.clear();
+  for (const d of saved) if (d && d.kind === 'branch' && typeof d.id === 'string') branches.set(d.id, cleanBranch(d));
+  for (const d of saved) if (d && d.kind !== 'branch' && typeof d.id === 'string') { seen.add(d.id); applyRemote(d.id, clean(d)); }
+  for (const id of [...lines.keys()]) if (!seen.has(id) && !lines.get(id).dirty) detach(id);
+  pathQueue();
+}
+window.addEventListener('storage', e => {
+  if (project || e.key !== LS_LINES) return;
+  try { mergeSaved(JSON.parse(e.newValue || 'null')); } catch (err) {}
+});
+const projUrl = (part, q) => '/api/projects/' + encodeURIComponent(project) + (part ? '/' + part : '') + (q || '');
+let saveTimer = 0, saving = false, saveAgain = false, savePending = false, channel = null;
+function queueProjectSave() { savePending = true; clearTimeout(saveTimer); saveTimer = setTimeout(putSheet, 400); setSync(); }
+async function putSheet() {
+  clearTimeout(saveTimer);
+  if (saving) { saveAgain = true; return; }
+  saving = true;
+  const body = JSON.stringify(sheetData());
+  try {
+    const r = await fetch(projUrl('sheet'), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body});
+    if (!r.ok) throw new Error(r.status);
+    if (channel) channel.postMessage(body);
+    if (noticeEl.dataset.save) { notice(''); delete noticeEl.dataset.save; }
+  } catch (e) {
+    notice('Changes to this project could not be saved. Check that server.js is running; the next edit retries.'); noticeEl.dataset.save = '1';
+  }
+  saving = false;
+  if (saveAgain) { saveAgain = false; return putSheet(); }
+  savePending = false; setSync();
+}
+// Closing or switching away with a save still waiting: send it anyway.
+window.addEventListener('pagehide', () => {
+  if (project && savePending && !readOnly) fetch(projUrl('sheet'), {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(sheetData()), keepalive: true}).catch(() => {});
+});
 function setSync() {
   let t = 'Opening…';
-  if (mode === 'local') t = 'Saved on this device only';
+  if (mode === 'local' && project) t = readOnly ? 'Not saving' : savePending ? 'Saving…' : 'Saved in project';
+  else if (mode === 'local') t = 'Saved on this device only';
   else if (mode === 'db') t = readOnly ? 'View only' : [...lines.values()].some(L => L.dirty) ? 'Saving…' : 'Synced';
   syncEl.textContent = t;
 }
@@ -443,14 +888,19 @@ function flash(t, bad) { flashEl.textContent = t; flashEl.classList.toggle('bad'
 function show() {
   if (shown) return;
   shown = true; refreshEmpty(); setSync();
-  if (!activeId) { const arr = ordered(); if (arr.length) activate(arr[arr.length - 1].id, false); }
+  try { cur = localStorage.getItem(LS_BRANCH()) || ''; } catch (e) {}
+  refreshPath();
+  if (!activeId) { const arr = curPath(); if (arr.length) activate(arr[arr.length - 1].id, false); }
 }
-function startLocal() {
+const browserSheet = () => { try { const v = JSON.parse(localStorage.getItem(LS_LINES) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+function startLocal(saved) {
   mode = 'local';
-  let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(LS_LINES) || 'null'); } catch (e) {}
-  const src = Array.isArray(saved) ? saved : EXAMPLE;
-  src.slice(0, 500).forEach((d, i) => { const L = Object.assign({id: newId() + i, ver: 0, dirty: false}, clean(d || {})); lines.set(L.id, L); makeRow(L); });
+  // Example lines from older versions are dropped; a new sheet starts with one blank line.
+  const all = Array.isArray(saved) ? saved : [];
+  for (const d of all) if (d && d.kind === 'branch' && typeof d.id === 'string') branches.set(d.id, cleanBranch(d));
+  const src = all.filter(d => d && d.kind !== 'branch' && !d.ex);
+  src.slice(0, 500).forEach((d, i) => { const L = Object.assign({id: savedId(d, i), ver: 0, dirty: false}, clean(d)); lines.set(L.id, L); makeRow(L); });
+  if (!lines.size) addLine(null, {tex: '', by: 'you'});
   show();
 }
 function startDb(db) {
@@ -466,15 +916,18 @@ function onSnap(snap) {
     if (!d.exists) continue;
     seen.add(d.id);
     if (goneIds.has(d.id)) continue;
-    applyRemote(d.id, clean(d.data() || {}));
+    const data = d.data() || {};
+    if (data.kind === 'branch') branches.set(d.id, cleanBranch(Object.assign({}, data, {id: d.id})));
+    else applyRemote(d.id, clean(data));
     protectedNew.delete(d.id);
   }
   if (definitive) {
+    for (const id of [...branches.keys()]) if (!seen.has(id) && !protectedNew.has(id)) branches.delete(id);
     for (const id of [...lines.keys()]) if (!seen.has(id) && !protectedNew.has(id)) detach(id);
     for (const id of [...goneIds]) if (!seen.has(id)) goneIds.delete(id);
   }
   if (definitive || snap.docs.length) show();
-  setSync();
+  pathQueue(); setSync();
 }
 function applyRemote(id, R) {
   let L = lines.get(id);
@@ -482,31 +935,40 @@ function applyRemote(id, R) {
   if (L.dirty) return;
   let changed = false;
   if (R.tex !== L.tex && document.activeElement !== L.el.ta) { L.tex = R.tex; L.el.ta.value = R.tex; grow(L.el.ta); changed = true; }
-  for (const k of ['by', 'note', 'ex']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
-  for (const k of ['ck', 'rev']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
-  if (R.pos !== L.pos) { L.pos = R.pos; if (!L.el.row.contains(document.activeElement)) placeRow(L); }
+  for (const k of ['by', 'via', 'note', 'ex']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
+  for (const k of ['ck', 'rev', 'g', 'dep', 'br']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
+  if (R.pos !== L.pos) { L.pos = R.pos; changed = true; if (!L.el.row.contains(document.activeElement)) placeRow(L); }
+  if (changed) pathQueue();
   if (changed) paint(L);
 }
 
 /* ---------- Claude ---------- */
 const TASKS = {
   next: k => `Write the next line of the derivation, the one that goes directly under line (${k}). Take the single most natural step the person would write next.`,
-  expand: k => `Expand line (${k}) fully: multiply out every product and power and collect like terms. If line (${k}) is a chain or an equation, expand its last expression.`,
-  simplify: k => `Simplify line (${k}) as far as it reasonably goes, in one line.`,
-  factor: k => `Factor line (${k}) completely.`,
   custom: (k, instr) => (k ? `Apply this instruction to line (${k}) and write the resulting line: ` : 'Write one line for this request: ') + instr,
 };
 const AB_RULES = `A and B let the page test the step with numbers. Both are in math.js syntax: explicit * for every product, ^ for powers, sqrt() exp() log() (natural log) sin() cos() tan() abs(), n! for factorial, the constants pi and e, and variables as plain names (alpha, not \\alpha). They must be equal for all values of the variables if the step is right. If the step cannot be put this way (sums, integrals, limits, derivatives, inequalities, solving an equation, a logical step), write a single hyphen for A and for B.`;
 function buildPrompt(act, anchor, instr) {
-  const arr = ordered();
+  const arr = curPath();
   const k = anchor ? arr.indexOf(anchor) + 1 : 0;
   const lo = Math.max(0, k - 40), hi = Math.min(arr.length, k + 8);
-  const body = arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
-  const head = `You are a careful mathematician working with someone on a shared scratch sheet. Each line of the sheet is LaTeX. Lines tagged [person] were written by them, lines tagged [claude] by you earlier.\n\nSHEET\n${body || '(empty)'}\n\n`;
-  if (act === 'verify') return head + `TASK\nCheck line (${k}). Decide whether it is correct given the lines above it: does it follow from the line before, or, if it stands alone, is it a true identity? Work it through term by term before you answer.\n\nRULES\n- NOTE is at most 20 plain words. If the line is wrong, say exactly where: which term, sign or coefficient. No LaTeX.\n- LATEX is the corrected line (${k}) as one line of plain LaTeX with no $ delimiters, or a single hyphen if nothing needs correcting.\n- ${AB_RULES} Here A is the expression line (${k}) started from (the previous line's expression, or the left side of an identity) and B is the expression exactly as line (${k}) states it, mistakes included.\n\nReply in exactly this form and nothing else:\nVERDICT: follows or wrong or unsure\nNOTE: ...\nLATEX: ...\nA: ...\nB: ...`;
-  return head + `TASK\n${TASKS[act](k, instr)}\n\nRULES\n- One step only: a single line that could be written directly under line (${k || 1}). Do not jump to a final answer unless the task asks for it.\n- Be exact. Keep every term, sign, coefficient and index. Do the algebra carefully before you answer.\n- Match the person's notation and variable names. If the line above is a chain like "A = B", continue it with "= C".\n- LATEX is one line of plain LaTeX math: no $ or \\[ \\] delimiters, no environments, no line breaks.\n- NOTE is at most 12 plain words naming what was done, such as "binomial theorem" or "integration by parts with u = x". No LaTeX.\n- ${AB_RULES} Here A is the expression you started from and B is the expression you turned it into.\n\nReply in exactly this form and nothing else:\nLATEX: ...\nNOTE: ...\nA: ...\nB: ...`;
+  const num = id => arr.findIndex(x => x.id === id) + 1;
+  const from = x => x.dep && x.dep.length ? '; follows from ' + x.dep.map(num).filter(n => n > 0).map(n => `(${n})`).join(', ') : '';
+  const body = arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}${from(x)}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
+  const asides = [];
+  for (const x of arr.slice(0, k || arr.length)) for (const b of branches.values()) {
+    if (b.from !== x.id || asides.length >= 4) continue;
+    const ls = [...lines.values()].filter(y => brOf(y) === b.id && y.tex.trim()).sort((a, c) => a.pos - c.pos).slice(0, 8);
+    if (ls.length) asides.push(`Attempt "${b.name}" from line (${arr.indexOf(x) + 1}), ${{open: 'unfinished', dead: 'marked as a dead end', good: 'marked as working'}[b.state]}:\n` + ls.map(y => '  ' + y.tex.replace(/\s+/g, ' ').slice(0, 300)).join('\n'));
+  }
+  const aside = asides.length ? `OTHER ATTEMPTS\nThe person set these aside while working; they are for reference only and are not part of the sheet above.\n${asides.join('\n')}\n\n` : '';
+  const head = `You are a careful mathematician working with someone on a shared scratch sheet. Each line of the sheet is LaTeX source as in a document body: text by default, math inside $...$, $$...$$, \\[...\\] or an equation environment. Lines tagged [person] were written by them, lines tagged [claude] by you earlier.\n\nSHEET\n${body || '(empty)'}\n\n${aside}`;
+  if (act === 'verify') return head + `TASK\nCheck line (${k}). Decide whether it is correct given the lines above it: does it follow from the line before, or, if it stands alone, is it a true identity? Work it through term by term before you answer.\n\nRULES\n- NOTE is at most 20 plain words. If the line is wrong, say exactly where: which term, sign or coefficient. No LaTeX.\n- LATEX is the corrected line (${k}) in the sheet's format (text, with math inside $...$ or \\[...\\]) on one line, or a single hyphen if nothing needs correcting.\n- ${AB_RULES} Here A is the expression line (${k}) started from (the previous line's expression, or the left side of an identity) and B is the expression exactly as line (${k}) states it, mistakes included.\n\nReply in exactly this form and nothing else:\nVERDICT: follows or wrong or unsure\nNOTE: ...\nLATEX: ...\nA: ...\nB: ...`;
+  return head + `TASK\n${TASKS[act](k, instr)}\n\nRULES\n- One step only: a single line that could be written directly under line (${k || 1}). Do not jump to a final answer unless the task asks for it.\n- Be exact. Keep every term, sign, coefficient and index. Do the algebra carefully before you answer.\n- Match the person's notation and variable names. If the line above is a chain like "A = B", continue it with "= C".\n- LATEX is the new line in the sheet's format: text, with math inside $...$ or \\[...\\]. A line that is only an equation or expression is written as \\[ ... \\]. Keep it on one line, with no numbered environments.\n- NOTE is at most 12 plain words naming what was done, such as "binomial theorem" or "integration by parts with u = x". No LaTeX.\n- ${AB_RULES} Here A is the expression you started from and B is the expression you turned it into.\n\nReply in exactly this form and nothing else:\nLATEX: ...\nNOTE: ...\nA: ...\nB: ...`;
 }
-function stripDelims(s) { return s.trim().replace(/^\$\$?|\$\$?$/g, '').replace(/^\\\[|\\\]$/g, '').replace(/^\\\(|\\\)$/g, '').trim(); }
+// A reply that is bare math with no delimiters would otherwise render as text.
+const HAS_MATH = /\$|\\\[|\\\(|\\begin\{/;
+function asLine(s) { s = s.trim(); return s && !HAS_MATH.test(s) && /[\\^_=+]/.test(s) ? '\\[ ' + s + ' \\]' : s; }
 function parseReply(text) {
   const out = {}; let cur = null;
   for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
@@ -514,9 +976,9 @@ function parseReply(text) {
     if (m) { cur = m[1].toUpperCase(); out[cur] = m[2].trim(); }
     else if (cur === 'LATEX' && raw.trim()) out.LATEX += ' ' + raw.trim();
   }
-  if (out.LATEX != null) out.LATEX = stripDelims(out.LATEX);
-  for (const k of ['A', 'B']) if (out[k] != null) out[k] = out[k].replace(/`/g, '').trim();
-  for (const k of ['A', 'B', 'LATEX']) if (out[k] != null && /^(-|–|—|none|n\/a|null)$/i.test(out[k])) out[k] = '';
+  for (const k of ['A', 'B']) if (out[k] != null) out[k] = out[k].replace(/`|\$|\\\(|\\\)|\\\[|\\\]/g, '').trim();
+  for (const k of ['A', 'B', 'LATEX']) if (out[k] != null && /^(-|–|—|none|n\/a|null)$/i.test(out[k].trim())) out[k] = '';
+  if (out.LATEX) out.LATEX = asLine(out.LATEX);
   return out;
 }
 const COPY = {
@@ -527,12 +989,43 @@ const COPY = {
   prompt_too_large: 'The sheet is too long to send. Clear some old lines and retry.',
 };
 const OFF = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
+// Served by server.js: the same call shape as the artifact's sample, answered by `claude -p` on this machine.
+COPY.not_logged_in = 'Claude Code is not signed in. Run claude auth login in a terminal, then retry.';
+COPY.not_installed = 'The claude command was not found. Install Claude Code, then restart server.js.';
+COPY.backend_unreachable = 'The model server could not be reached. Check its address under Model.';
+const viaName = () => sample === localSample && backend.kind !== 'claude' ? backend.model : '';
+const codeErr = (code, msg) => Object.assign(new Error(msg || code), {code});
+async function localSample(prompt, o = {}) {
+  let res;
+  try {
+    res = await fetch('/api/sample', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt, tier: o.modelTier, project, backend: backend.kind === 'claude' ? undefined : backend}), signal: o.signal});
+  } catch (e) { throw codeErr(o.signal && o.signal.aborted ? 'cancelled' : 'network'); }
+  if (!res.ok || !res.body) throw codeErr('network');
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = '', text = '';
+  try {
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, {stream: true});
+      for (let k; (k = buf.indexOf('\n')) >= 0;) {
+        const m = JSON.parse(buf.slice(0, k)); buf = buf.slice(k + 1);
+        if (m.reset) text = '';
+        else if (m.read) { if (o.onStatus) o.onStatus('Reading ' + m.read + '…'); }
+        else if (m.t) { text += m.t; if (o.onText) o.onText({text, delta: m.t}); }
+        else if (m.error) throw Object.assign(codeErr(m.error, m.message), {reason: m.reason});
+        else if (m.done) return {text: m.text || text, truncated: !!m.truncated};
+      }
+    }
+  } catch (e) { throw o.signal && o.signal.aborted ? codeErr('cancelled') : e; }
+  throw codeErr('network');
+}
 
 async function runAct(act, instr) {
   if (busy) return;
   if (!sample) { flash(sampleState === 'wait' ? 'Still connecting to Claude. Try again in a moment.' : 'Claude steps are not available in this view.'); return; }
   const L = lines.get(activeId); if (!L) return;
-  const arr = ordered(), i = arr.indexOf(L);
+  const arr = curPath(), i = arr.indexOf(L);
   let anchor = null;
   for (let j = i; j >= 0; j--) if (arr[j].tex.trim()) { anchor = arr[j]; break; }
   if (!anchor && act !== 'custom') { flash('Write a line first, then ask.'); return; }
@@ -541,14 +1034,16 @@ async function runAct(act, instr) {
   const ctl = new AbortController();
   busy = ctl; flash(''); updateToolbar();
   const pend = el('li', 'row claude pending');
-  const pTag = el('div', 'tag', 'Claude'), pMath = el('div', 'math'), pWork = el('div', 'working');
+  const pTag = el('div', 'tag', viaName() || 'Claude'), pMath = el('div', 'math'), pWork = el('div', 'working');
   const stop = el('button', 'btn', 'Stop'); stop.type = 'button'; stop.addEventListener('click', () => ctl.abort());
-  pWork.append(el('span', 'dot'), el('span', '', act === 'verify' ? 'Checking the line…' : 'Working out the step…'), stop);
+  const pStatus = el('span', '', act === 'verify' ? 'Checking the line…' : 'Working out the step…');
+  pWork.append(el('span', 'dot'), pStatus, stop);
   pend.append(pTag, pMath, pWork);
   sheet.insertBefore(pend, (fillBlank ? L : anchor || L).el.row.nextSibling);
   try {
     const res = await sample(prompt, {
       signal: ctl.signal, modelTier: tier, cache: false,
+      ...(sample === localSample ? {onStatus: t => { pStatus.textContent = t; }} : {}),
       onText: ({text}) => { const p = parseReply(text); if (act !== 'verify' && p.LATEX) renderTex(pMath, p.LATEX, null); },
     });
     const r = parseReply(res.text);
@@ -558,7 +1053,7 @@ async function runAct(act, instr) {
       touch(anchor, true); paint(anchor); activate(anchor.id, false);
     } else {
       if (!r.LATEX) { flash('Claude\'s reply had no line in it. Try again.', true); return; }
-      const data = {tex: r.LATEX.slice(0, 4000), by: 'claude', note: (r.NOTE || '').slice(0, 240), ck: r.A && r.B ? {a: r.A.slice(0, 600), b: r.B.slice(0, 600), f: r.LATEX.slice(0, 4000)} : null, rev: null};
+      const data = {tex: r.LATEX.slice(0, 4000), by: 'claude', via: viaName(), note: (r.NOTE || '').slice(0, 240), ck: r.A && r.B ? {a: r.A.slice(0, 600), b: r.B.slice(0, 600), f: r.LATEX.slice(0, 4000)} : null, rev: null};
       let T;
       if (fillBlank && lines.has(L.id) && !L.tex.trim()) { T = Object.assign(L, data); L.el.ta.value = L.tex; touch(L, true); paint(L); grow(L.el.ta); }
       else T = addLine((anchor || L).id, data);
@@ -566,12 +1061,14 @@ async function runAct(act, instr) {
       const num = T.ck ? numericCheck(T.ck.a, T.ck.b) : null;
       if (num && num.s === 'fail') flash('The numeric check failed on this step. Treat it as suspect, or ask again.', true);
     }
+    $('#ask').value = '';
     if (res.truncated) flash('Claude\'s reply was cut short. Ask for a smaller step.', true);
   } catch (e) {
     const code = e && e.code;
     if (code === 'cancelled') { /* stopped by the person */ }
     else if (OFF.has(code)) { sample = null; sampleState = 'off'; flash('Claude steps are not available in this view.'); }
     else if (code === 'rate_limited' && e.reason === 'usage_limit') flash('You have reached your Claude usage limit for now.', true);
+    else if (code === 'backend_error') flash('The model server said: ' + (e.message || 'an error'), true);
     else flash(COPY[code] || 'The connection to Claude dropped. Try again.', true);
   } finally {
     busy = null; pend.remove(); updateToolbar();
@@ -579,31 +1076,11 @@ async function runAct(act, instr) {
 }
 function updateToolbar() {
   const on = !!sample && !busy;
-  toolbar.querySelectorAll('.go').forEach(b => { b.disabled = !on; });
   $('#askgo').disabled = !on;
-  if (!flashEl.textContent && sampleState === 'off') flash('Claude steps work when this page is open in Claude and you allow it to ask Claude.');
+  if (!flashEl.textContent && sampleState === 'off') flash('Claude steps work when this page is open in Claude, or served on this computer by node server.js.');
 }
 
 /* ---------- controls ---------- */
-const SNIPS = [['\\backslash', '\\'], ['\\{\\,\\}', '{|}'], ['\\frac{a}{b}', '\\frac{|}{}'], ['x^{n}', '^{|}'], ['x_{i}', '_{|}'], ['\\sqrt{x}', '\\sqrt{|}'],
-  ['(\\,)', '\\left(|\\right)'], ['\\sum', '\\sum_{|}^{}'], ['\\int', '\\int_{|}^{}'], ['\\cdot', '\\cdot '], ['\\infty', '\\infty'], ['\\partial', '\\partial '],
-  ['\\alpha', '\\alpha'], ['\\beta', '\\beta'], ['\\theta', '\\theta'], ['\\pi', '\\pi'], ['\\le', '\\le '], ['\\ge', '\\ge '], ['\\ne', '\\ne '], ['\\to', '\\to '], ['\\text{ab}', '\\text{|}']];
-function buildSnips() {
-  const box = $('#snips');
-  for (const [label, ins] of SNIPS) {
-    const b = el('button'); b.type = 'button'; b.setAttribute('aria-label', 'Insert ' + ins.replace('|', ''));
-    try { if (window.katex) katex.render(label, b, {throwOnError: true}); else b.textContent = ins.replace('|', ''); } catch (e) { b.textContent = ins.replace('|', ''); }
-    b.addEventListener('pointerdown', e => e.preventDefault());
-    b.addEventListener('click', () => {
-      const L = lines.get(activeId); if (!L) return;
-      const ta = L.el.ta, st = ta.selectionStart, en = ta.selectionEnd, at = ins.indexOf('|');
-      ta.focus(); ta.setRangeText(ins.replace('|', ''), st, en, 'end');
-      if (at >= 0) ta.setSelectionRange(st + at, st + at);
-      ta.dispatchEvent(new Event('input'));
-    });
-    box.append(b);
-  }
-}
 function setTier(t) {
   tier = t === 'quick' ? 'quick' : 'default';
   $('#tier-quick').setAttribute('aria-pressed', String(tier === 'quick'));
@@ -611,20 +1088,19 @@ function setTier(t) {
   try { localStorage.setItem(LS_TIER, tier); } catch (e) {}
 }
 function bind() {
-  toolbar.querySelectorAll('.go').forEach(b => b.addEventListener('click', () => runAct(b.dataset.act)));
   $('#askform').addEventListener('submit', e => { e.preventDefault(); const v = $('#ask').value.trim(); if (!v) { flash('Say what Claude should do with this line.'); return; } runAct('custom', v.slice(0, 500)); });
   $('#del').addEventListener('click', () => {
     const L = lines.get(activeId); if (!L) return;
-    const arr = ordered(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
-    removeLine(L.id); if (to) activate(to.id, false);
+    const arr = curPath(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
+    if (removeLine(L.id) && to) activate(to.id, false);
   });
-  $('#add').addEventListener('click', () => { const arr = ordered(); const N = addLine(arr.length ? arr[arr.length - 1].id : null, {tex: '', by: 'you'}); activate(N.id, true); });
+  $('#split').addEventListener('click', () => { const L = lines.get(activeId); if (L) splitAt(L); });
+  $('#add').addEventListener('click', () => { const arr = curPath(); const N = addLine(arr.length ? arr[arr.length - 1].id : null, {tex: '', by: 'you'}); activate(N.id, true); });
   $('#tier-quick').addEventListener('click', () => setTier('quick'));
   $('#tier-default').addEventListener('click', () => setTier('default'));
   const copyBtn = $('#copy');
   copyBtn.addEventListener('click', async () => {
-    const rows = ordered().filter(L => L.tex.trim()).map(L => '  ' + L.tex.trim().replace(/\s*\n\s*/g, ' '));
-    const text = '\\begin{gather*}\n' + rows.join(' \\\\\n') + '\n\\end{gather*}';
+    const text = curPath().filter(L => L.tex.trim()).map(L => L.tex.trim()).join('\n\n');
     try { await navigator.clipboard.writeText(text); copyBtn.textContent = 'Copied'; } catch (e) { copyBtn.textContent = 'Copy blocked'; }
     setTimeout(() => { copyBtn.textContent = 'Copy LaTeX'; }, 1600);
   });
@@ -632,23 +1108,465 @@ function bind() {
   clearBtn.addEventListener('click', () => {
     if (!armed) { clearBtn.textContent = 'Delete every line?'; armed = setTimeout(() => { armed = 0; clearBtn.textContent = 'Clear'; }, 4000); return; }
     clearTimeout(armed); armed = 0; clearBtn.textContent = 'Clear';
-    for (const id of [...lines.keys()]) removeLine(id);
+    for (const id of [...branches.keys()]) dropBranch(id);
+    for (const id of [...lines.keys()]) removeLine(id, true);
+    setCur('');
+  });
+}
+
+/* ---------- context folder (served by server.js only) ---------- */
+const ctxEl = $('#ctx'), ctxBtn = $('#ctxbtn'), ctxMsg = $('#ctxmsg');
+const ctxSay = (t, bad) => { ctxMsg.textContent = t; ctxMsg.classList.toggle('bad', !!bad); };
+const kb = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+async function loadCtx() {
+  let j;
+  try { const r = await fetch(projUrl('context')); if (!r.ok) throw 0; j = await r.json(); } catch (e) { ctxSay('The context folder could not be read.', true); return; }
+  $('#ctxdir').textContent = j.dir;
+  ctxBtn.textContent = j.files.length ? 'Context · ' + j.files.length : 'Context';
+  const list = $('#ctxlist'); list.replaceChildren();
+  for (const f of j.files) {
+    const li = el('li'), rm = el('button', 'btn', 'Remove'); rm.type = 'button';
+    let armed = 0;
+    rm.addEventListener('click', async () => {
+      if (!armed) { rm.textContent = 'Delete file?'; armed = setTimeout(() => { armed = 0; rm.textContent = 'Remove'; }, 4000); return; }
+      clearTimeout(armed);
+      const r = await fetch(projUrl('context', '?name=' + encodeURIComponent(f.name)), {method: 'DELETE'}).catch(() => null);
+      ctxSay(r && r.ok ? '' : 'That file could not be removed.', !(r && r.ok)); loadCtx();
+    });
+    li.append(el('span', 'fname', f.name), el('span', 'fsize', kb(f.size)), rm);
+    list.append(li);
+  }
+}
+async function saveCtx(name, body) {
+  const r = await fetch(projUrl('context', '?name=' + encodeURIComponent(name)), {method: 'PUT', headers: {'Content-Type': 'application/octet-stream'}, body}).catch(() => null);
+  if (!r || !r.ok) throw new Error(r && r.status === 413 ? name + ' is over 50 MB.' : name + ' could not be saved.');
+}
+async function uploadCtx(files) {
+  if (!files.length) return;
+  openCtx(true);
+  ctxSay('Adding ' + files.length + (files.length === 1 ? ' file…' : ' files…'));
+  const errs = [];
+  for (const f of files) { try { await saveCtx(f.name, f); } catch (e) { errs.push(e.message); } }
+  ctxSay(errs.join(' '), errs.length > 0); loadCtx();
+}
+function openCtx(open) {
+  ctxEl.hidden = !open; ctxBtn.setAttribute('aria-expanded', String(open));
+  if (open) loadCtx();
+}
+function bindCtx() {
+  ctxBtn.hidden = false; loadCtx();
+  ctxBtn.addEventListener('click', () => openCtx(ctxEl.hidden));
+  $('#ctxfile').addEventListener('change', e => { uploadCtx([...e.target.files]); e.target.value = ''; });
+  $('#ctxpaste').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = $('#ctxtext').value;
+    if (!text.trim()) { ctxSay('Paste something to save first.'); return; }
+    let name = $('#ctxname').value.trim() || 'pasted-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.tex';
+    if (!/\.[a-z0-9]+$/i.test(name)) name += '.tex';
+    try { await saveCtx(name, text); $('#ctxtext').value = ''; $('#ctxname').value = ''; ctxSay('Saved ' + name + '.'); } catch (err) { ctxSay(err.message, true); }
+    loadCtx();
+  });
+  // Files dropped anywhere on the page go to the context folder instead of opening in the tab.
+  const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); ctxEl.classList.add('over'); });
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) ctxEl.classList.remove('over'); });
+  window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); ctxEl.classList.remove('over'); uploadCtx([...e.dataTransfer.files]); });
+  window.addEventListener('focus', () => { if (!ctxEl.hidden) loadCtx(); });
+}
+
+/* ---------- flowchart ---------- */
+// Each non-empty line is a box. A line follows from the lines in its dep list, or from the line above
+// it when it has none; dragging a box stores its place in g. Boxes without a place go under what they
+// follow from (or at the top, if nothing), moved right until they overlap nothing.
+const flowEl = $('#flow'), fview = $('#fview'), fworld = $('#fworld'), fpaths = $('#fpaths'), flowBtn = $('#flowbtn');
+const fnodes = new Map();   // id -> {el, m, num, ck, tex, x, y, w, h}
+const LS_VIEW = 'proofpad.flowview', GAP = 56;
+let flowOn = false, flowRaf = 0, view = {x: 40, y: 40, k: 1}, viewSaved = false, selEdge = null, drag = null, lastTap = null;
+const pointers = new Map();
+try { const v = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (v && isFinite(v.x) && isFinite(v.y) && v.k > 0) { view = v; viewSaved = true; } } catch (e) {}
+const fmsg = t => { $('#fmsg').textContent = t; if (t) setTimeout(() => { if ($('#fmsg').textContent === t) $('#fmsg').textContent = ''; }, 4000); };
+
+function flowQueue() { if (flowOn && !flowRaf) flowRaf = requestAnimationFrame(() => { flowRaf = 0; renderFlow(); }); }
+const visible = () => ordered().filter(L => L.tex.trim());
+function depsOf(L, vis) {
+  if (Array.isArray(L.dep)) return {ids: L.dep.filter(id => id !== L.id && vis.some(x => x.id === id)), auto: false};
+  // Without explicit links a line follows the non-empty line above it in its own attempt.
+  const p = pathOf(brOf(L)).filter(x => x.tex.trim()), i = p.indexOf(L);
+  return {ids: i > 0 ? [p[i - 1].id] : [], auto: true};
+}
+function makeNode(L) {
+  const n = {el: el('div', 'fnode'), tag: el('div', 'ftag'), m: el('div', 'fm'), num: el('span', 'fnum'), ck: el('span', 'fck'), tex: null};
+  n.el.dataset.id = L.id; n.el.tabIndex = 0;
+  n.el.setAttribute('aria-label', 'Line, press Enter to edit');
+  n.el.append(n.tag, n.m, n.num, n.ck, el('span', 'fdot'));
+  n.el.addEventListener('keydown', e => { if (e.key === 'Enter') openInSheet(L.id); });
+  return n;
+}
+function lineStatus(L) {
+  if (L.rev && L.rev.f === L.tex && L.rev.v === 'wrong') return 'fail';
+  if (L.ck && L.ck.f === L.tex) return numericCheck(L.ck.a, L.ck.b).s;
+  return '';
+}
+function renderFlow() {
+  const all = ordered(), vis = all.filter(L => L.tex.trim()), paths = new Map();
+  $('#fempty').hidden = vis.length > 0;
+  for (const [id, n] of fnodes) if (!vis.some(L => L.id === id)) { n.el.remove(); fnodes.delete(id); }
+  for (const L of vis) {
+    let n = fnodes.get(L.id);
+    if (!n) { n = makeNode(L); fnodes.set(L.id, n); fworld.append(n.el); }
+    if (n.tex !== L.tex) { renderTex(n.m, L.tex, null); n.tex = L.tex; }
+    const br = brOf(L), bb = branches.get(br);
+    if (!paths.has(br)) paths.set(br, pathOf(br));
+    n.num.textContent = '(' + (paths.get(br).indexOf(L) + 1) + ')';
+    n.tag.textContent = [L.by === 'claude' ? (L.via || 'Claude') : '', bb ? bb.name + BSTATE[bb.state] : ''].filter(Boolean).join(' · ');
+    n.el.classList.toggle('dead', !!bb && bb.state === 'dead');
+    n.el.classList.toggle('good', !!bb && bb.state === 'good');
+    const st = lineStatus(L);
+    n.ck.className = 'fck ' + st; n.ck.hidden = !st || st === 'na';
+    n.el.classList.toggle('claude', L.by === 'claude');
+    n.el.classList.toggle('bad', st === 'fail');
+  }
+  for (const n of fnodes.values()) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; }
+  // Place boxes: stored places first, then the rest in sheet order.
+  const placed = [];
+  const hits = (x, y, n) => placed.find(p => x < p.x + p.w + 24 && p.x < x + n.w + 24 && y < p.y + p.h + 24 && p.y < y + n.h + 24);
+  for (const L of vis) { const n = fnodes.get(L.id); if (L.g) { n.x = L.g.x; n.y = L.g.y; placed.push(n); } }
+  for (const L of vis) {
+    if (L.g) continue;
+    const n = fnodes.get(L.id), from = depsOf(L, vis).ids.map(id => fnodes.get(id)).filter(p => placed.includes(p));
+    let x, y;
+    if (from.length) { y = Math.max(...from.map(p => p.y + p.h)) + GAP; x = from.reduce((a, p) => a + p.x + p.w / 2, 0) / from.length - n.w / 2; }
+    else { x = 0; y = 0; }  // a line that follows from nothing starts a new column at the top
+    for (let k = 0, p; k < 200 && (p = hits(x, y, n)); k++) x = p.x + p.w + 40;
+    n.x = Math.round(x); n.y = Math.round(y); placed.push(n);
+  }
+  for (const n of fnodes.values()) n.el.style.transform = `translate(${n.x}px,${n.y}px)`;
+  drawEdges(vis);
+  if (!viewSaved && fnodes.size) { viewSaved = true; fit(); }
+}
+function edgePath(a, b) {
+  const sx = a.x + a.w / 2, sy = a.y + a.h, tx = b.x + b.w / 2, ty = b.y, dy = Math.max(30, Math.abs(ty - sy) / 2);
+  return {d: `M${sx},${sy} C${sx},${sy + dy} ${tx},${ty - dy} ${tx},${ty}`, mx: (sx + tx) / 2, my: (sy + 3 * (sy + dy) + 3 * (ty - dy) + ty) / 8};
+}
+function svgEl(tag, attrs) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function drawEdges(vis) {
+  vis = vis || visible();
+  fpaths.replaceChildren();
+  fworld.querySelectorAll('.fdel').forEach(b => b.remove());
+  for (const L of vis) {
+    const {ids, auto} = depsOf(L, vis), b = fnodes.get(L.id);
+    for (const id of ids) {
+      const a = fnodes.get(id); if (!a || !b) continue;
+      const p = edgePath(a, b), sel = selEdge && selEdge.from === id && selEdge.to === L.id;
+      fpaths.append(svgEl('path', {d: p.d, class: 'e' + (auto ? ' auto' : '') + (sel ? ' sel' : ''), 'marker-end': 'url(#farrow)'}));
+      const hit = svgEl('path', {d: p.d, class: 'hit'}); hit.dataset.from = id; hit.dataset.to = L.id;
+      fpaths.append(hit);
+      if (sel) {
+        const del = el('button', 'fdel', 'Remove link'); del.type = 'button';
+        del.style.left = p.mx + 'px'; del.style.top = p.my + 'px';
+        del.addEventListener('click', () => { setDeps(lines.get(L.id), ids.filter(x => x !== id)); selEdge = null; });
+        fworld.append(del);
+      }
+    }
+  }
+}
+function setDeps(L, ids) { if (!L) return; L.dep = [...new Set(ids)]; touch(L, true); flowQueue(); }
+function linkLines(fromId, toId) {
+  const vis = visible(), T = lines.get(toId);
+  // A link from a line to one it already rests on would make a loop.
+  const seen = new Set(), stack = [fromId];
+  while (stack.length) { const id = stack.pop(); if (id === toId) { fmsg('That link would make a loop.'); return; } if (seen.has(id)) continue; seen.add(id); const L = lines.get(id); if (L) stack.push(...depsOf(L, vis).ids); }
+  setDeps(T, [...depsOf(T, vis).ids, fromId]);
+}
+function applyView() {
+  fworld.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+  fview.style.backgroundSize = `${24 * view.k}px ${24 * view.k}px`;
+  fview.style.backgroundPosition = `${view.x}px ${view.y}px`;
+  $('#fz-pct').textContent = Math.round(view.k * 100) + '%';
+}
+let viewTimer = 0;
+function saveView() { clearTimeout(viewTimer); viewTimer = setTimeout(() => { try { localStorage.setItem(LS_VIEW, JSON.stringify(view)); } catch (e) {} }, 300); }
+const clampK = k => Math.min(3, Math.max(0.15, k));
+function zoomAt(px, py, f) {
+  const k = clampK(view.k * f);
+  view.x = px - (px - view.x) * k / view.k; view.y = py - (py - view.y) * k / view.k; view.k = k;
+  applyView(); saveView();
+}
+function fit() {
+  const ns = [...fnodes.values()]; if (!ns.length) return;
+  const x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y));
+  const x1 = Math.max(...ns.map(n => n.x + n.w)), y1 = Math.max(...ns.map(n => n.y + n.h));
+  const W = fview.clientWidth, H = fview.clientHeight;
+  // A long chain fitted whole would be unreadable, so fitting stops at half size and shows the top.
+  const k = clampK(Math.max(0.5, Math.min(1.25, (W - 64) / (x1 - x0), (H - 64) / (y1 - y0))));
+  view.k = k; view.x = (W - (x1 - x0) * k) / 2 - x0 * k;
+  view.y = (y1 - y0) * k > H - 64 ? 32 - y0 * k : (H - (y1 - y0) * k) / 2 - y0 * k;
+  applyView(); saveView();
+}
+const local = e => { const r = fview.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
+const toWorld = p => ({x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k});
+function bindFlow() {
+  fview.addEventListener('pointerdown', e => {
+    if (e.target.closest('.fdel')) return;
+    if (e.target.classList.contains('hit')) { selEdge = {from: e.target.dataset.from, to: e.target.dataset.to}; drawEdges(); return; }
+    fview.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, local(e));
+    if (pointers.size === 2) {
+      const [a, b] = [...pointers.values()], mid = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+      if (drag && drag.type === 'node') renderFlow();
+      drag = {type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, k0: view.k, w: toWorld(mid)};
+      return;
+    }
+    if (selEdge) { selEdge = null; drawEdges(); }
+    const node = e.target.closest('.fnode');
+    if (e.target.closest('.fdot')) {
+      const path = svgEl('path', {class: 'e temp', 'marker-end': 'url(#farrow)'}); fpaths.append(path);
+      drag = {type: 'link', from: node.dataset.id, path, over: null};
+    } else if (node) {
+      const n = fnodes.get(node.dataset.id);
+      drag = {type: 'node', id: node.dataset.id, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y, moved: false};
+    } else {
+      drag = {type: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y};
+      fview.classList.add('panning');
+    }
+  });
+  fview.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId) || !drag) return;
+    pointers.set(e.pointerId, local(e));
+    if (drag.type === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()], mid = {x: (a.x + b.x) / 2, y: (a.y + b.y) / 2};
+      view.k = clampK(drag.k0 * Math.hypot(a.x - b.x, a.y - b.y) / drag.d0);
+      view.x = mid.x - drag.w.x * view.k; view.y = mid.y - drag.w.y * view.k;
+      applyView();
+    } else if (drag.type === 'pan') {
+      view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView();
+    } else if (drag.type === 'node') {
+      const dx = (e.clientX - drag.sx) / view.k, dy = (e.clientY - drag.sy) / view.k, n = fnodes.get(drag.id);
+      if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+      if (!n || !drag.moved) return;
+      n.x = Math.round(drag.ox + dx); n.y = Math.round(drag.oy + dy);
+      n.el.style.transform = `translate(${n.x}px,${n.y}px)`; drawEdges();
+    } else if (drag.type === 'link') {
+      const a = fnodes.get(drag.from), w = toWorld(local(e)); if (!a) return;
+      const sx = a.x + a.w / 2, sy = a.y + a.h;
+      drag.path.setAttribute('d', `M${sx},${sy} C${sx},${sy + 40} ${w.x},${w.y - 40} ${w.x},${w.y}`);
+      const over = document.elementFromPoint(e.clientX, e.clientY), t = over && over.closest('.fnode');
+      if (drag.over && drag.over !== t) drag.over.classList.remove('target');
+      drag.over = t && t.dataset.id !== drag.from ? t : null;
+      if (drag.over) drag.over.classList.add('target');
+    }
+  });
+  const end = e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    const d = drag; if (!d) return;
+    if (d.type === 'pinch') { if (!pointers.size) { drag = null; saveView(); } return; }
+    drag = null; fview.classList.remove('panning');
+    if (d.type === 'pan') saveView();
+    else if (d.type === 'node' && d.moved) { const L = lines.get(d.id), n = fnodes.get(d.id); if (L && n) { L.g = {x: n.x, y: n.y}; touch(L, true); } }
+    else if (d.type === 'node') {
+      // Pointer capture keeps dblclick from reaching the box, so a second tap within 400 ms counts as one.
+      if (lastTap && lastTap.id === d.id && e.timeStamp - lastTap.t < 400) { lastTap = null; openInSheet(d.id); }
+      else lastTap = {id: d.id, t: e.timeStamp};
+    }
+    else if (d.type === 'link') { d.path.remove(); if (d.over) { d.over.classList.remove('target'); linkLines(d.from, d.over.dataset.id); } }
+  };
+  fview.addEventListener('pointerup', end);
+  fview.addEventListener('pointercancel', end);
+  // Trackpad: two-finger scroll pans, pinch (sent as ctrl+wheel) zooms. Mouse: ctrl or ⌘ + wheel zooms.
+  fview.addEventListener('wheel', e => {
+    e.preventDefault();
+    // A mouse wheel notch is about 100; trackpad pinches send small steps. Capping keeps a notch near 25%.
+    if (e.ctrlKey || e.metaKey) { const p = local(e); zoomAt(p.x, p.y, Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)); }
+    else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); saveView(); }
+  }, {passive: false});
+  const center = f => zoomAt(fview.clientWidth / 2, fview.clientHeight / 2, f);
+  $('#fz-in').addEventListener('click', () => center(1.25));
+  $('#fz-out').addEventListener('click', () => center(0.8));
+  $('#fz-fit').addEventListener('click', fit);
+  $('#f-arrange').addEventListener('click', () => {
+    for (const L of lines.values()) if (L.g) { L.g = null; touch(L, true); }
+    renderFlow(); fit();
+  });
+  document.addEventListener('keydown', e => {
+    if (!flowOn || e.target.closest('input, textarea')) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selEdge) {
+      e.preventDefault();
+      const T = lines.get(selEdge.to); if (T) setDeps(T, depsOf(T, visible()).ids.filter(x => x !== selEdge.from));
+      selEdge = null;
+    } else if (e.key === 'Escape' && selEdge) { selEdge = null; drawEdges(); }
+  });
+  window.addEventListener('hashchange', route);
+  window.addEventListener('resize', () => { if (flowOn) flowEl.style.setProperty('--flow-top', document.querySelector('.top').getBoundingClientRect().bottom + 'px'); });
+}
+function setView(flow) {
+  flowOn = flow;
+  flowEl.hidden = !flow; document.querySelector('main').hidden = flow;
+  flowBtn.textContent = flow ? 'Sheet' : 'Flowchart'; flowBtn.href = flow ? '#' : '#flow';
+  if (!flow) { const L = lines.get(activeId); if (L) grow(L.el.ta); return; }
+  flowEl.style.setProperty('--flow-top', document.querySelector('.top').getBoundingClientRect().bottom + 'px');
+  applyView(); renderFlow();
+}
+function route() { setView(location.hash === '#flow'); }
+function openInSheet(id) {
+  if (location.hash === '#flow') history.pushState(null, '', location.pathname + location.search);
+  setView(false);
+  const L0 = lines.get(id);
+  if (L0 && !curPath().includes(L0)) setCur(brOf(L0));
+  activate(id, true);
+  const L = lines.get(id); if (L) L.el.row.scrollIntoView({block: 'center'});
+}
+
+/* ---------- model choice (served by server.js only) ---------- */
+const LS_BACKEND = 'proofpad.backend', modelDlg = $('#modeldlg');
+try { const b = JSON.parse(localStorage.getItem(LS_BACKEND) || 'null'); if (b && ['ollama', 'openai'].includes(b.kind) && b.url && b.model) backend = b; } catch (e) {}
+function showBackend() {
+  const other = backend.kind !== 'claude';
+  $('#modelbtn').textContent = other ? backend.model : 'Claude';
+  $('#modelbtn').title = other ? backend.url : 'Claude, with your subscription';
+  // Fast and Careful choose between Claude models; another server has the one model it was given.
+  document.querySelector('.seg').hidden = other;
+}
+const mkind = () => (modelDlg.querySelector('input[name="mk"]:checked') || {}).value || 'claude';
+function syncModelForm() {
+  const k = mkind();
+  $('#mfields').hidden = k === 'claude';
+  $('#mkeyrow').hidden = k !== 'openai';
+  $('#murl').placeholder = k === 'ollama' ? 'http://127.0.0.1:11434' : 'http://192.168.1.20:8080';
+}
+async function loadModels(quiet) {
+  const k = mkind(), url = $('#murl').value.trim() || (k === 'ollama' ? 'http://127.0.0.1:11434' : '');
+  if (!url) { if (!quiet) $('#merr').textContent = 'Enter the server address first.'; return; }
+  const r = await fetch('/api/models', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind: k, url, key: $('#mkey').value})}).catch(() => null);
+  const j = r ? await r.json().catch(() => ({})) : {};
+  const list = $('#mlist'); list.replaceChildren();
+  if (!r || !r.ok || !Array.isArray(j.models)) { if (!quiet) $('#merr').textContent = 'No model list from ' + url + '. Check the address and that the server is running.'; return; }
+  for (const m of j.models) { const o = el('option'); o.value = m; list.append(o); }
+  if (!$('#mmodel').value && j.models[0]) $('#mmodel').value = j.models[0];
+  $('#merr').textContent = quiet ? '' : j.models.length + (j.models.length === 1 ? ' model found.' : ' models found.');
+}
+function bindModels() {
+  showBackend(); $('#modelbtn').hidden = false;
+  $('#modelbtn').addEventListener('click', () => {
+    modelDlg.querySelector(`input[value="${backend.kind}"]`).checked = true;
+    $('#murl').value = backend.url || ''; $('#mmodel').value = backend.model || ''; $('#mkey').value = backend.key || '';
+    $('#merr').textContent = ''; syncModelForm(); modelDlg.showModal();
+    if (backend.kind !== 'claude') loadModels(true);
+  });
+  modelDlg.querySelectorAll('input[name="mk"]').forEach(r => r.addEventListener('change', () => { syncModelForm(); if (mkind() !== 'claude') loadModels(true); }));
+  $('#mload').addEventListener('click', () => loadModels(false));
+  $('#mcancel').addEventListener('click', () => modelDlg.close());
+  $('#modelform').addEventListener('submit', e => {
+    e.preventDefault();
+    const k = mkind();
+    if (k === 'claude') backend = {kind: 'claude'};
+    else {
+      const url = $('#murl').value.trim() || (k === 'ollama' ? 'http://127.0.0.1:11434' : ''), model = $('#mmodel').value.trim();
+      if (!/^https?:\/\/./i.test(url)) { $('#merr').textContent = 'The address should start with http:// or https://.'; return; }
+      if (!model) { $('#merr').textContent = 'Choose a model.'; return; }
+      backend = {kind: k, url, model}; if (k === 'openai' && $('#mkey').value) backend.key = $('#mkey').value;
+    }
+    try { localStorage.setItem(LS_BACKEND, JSON.stringify(backend)); } catch (err) {}
+    showBackend(); modelDlg.close();
+  });
+}
+
+/* ---------- projects (served by server.js only) ---------- */
+// Each project is a folder with its own sheet and context files. The project is in the address
+// (?p=name); switching loads the page again for the other project.
+const projSel = $('#projsel'), projDlg = $('#projdlg');
+let projDlgMode = 'new';
+function goProject(name) {
+  const u = new URL(location.href); u.searchParams.set('p', name); u.hash = '';
+  location.href = u.href;
+}
+async function startProject() {
+  let list = [];
+  try { const r = await fetch('/api/projects'); if (!r.ok) throw 0; list = (await r.json()).projects; } catch (e) {}
+  if (!list.length) { notice('The projects folder could not be read. Lines are kept in this browser for now.'); startLocal(browserSheet()); return; }
+  const want = new URLSearchParams(location.search).get('p');
+  project = (list.find(p => p.name === want) || list[0]).name;
+  if (want !== project) { const u = new URL(location.href); u.searchParams.set('p', project); history.replaceState(null, '', u.href); }
+  document.title = project + ' · Proof scratchpad';
+  let saved = null;
+  try { const r = await fetch(projUrl('sheet')); if (!r.ok) throw 0; saved = await r.json(); } catch (e) {}
+  if (!Array.isArray(saved)) {
+    // Saving now would overwrite the file with whatever is on screen, so this view stays read-only.
+    readOnly = true; notice('This project\'s sheet could not be loaded, so edits here are not saved. Reload to try again.');
+    startLocal([]); return;
+  }
+  // Once: a sheet kept in this browser before projects existed moves into the first project opened.
+  let carried = false;
+  try {
+    if (!saved.some(d => d && d.tex) && !localStorage.getItem('proofpad.carried') && browserSheet().some(d => d && d.tex)) { saved = browserSheet(); carried = true; }
+    if (carried) localStorage.setItem('proofpad.carried', project);
+  } catch (e) {}
+  startLocal(saved);
+  if (carried) { queueProjectSave(); notice('The sheet saved in this browser was moved into the project "' + project + '".'); }
+  try { channel = new BroadcastChannel('proofpad:' + project); channel.onmessage = e => { try { mergeSaved(JSON.parse(e.data)); } catch (err) {} }; } catch (e) {}
+  fillProjects(list);
+}
+function fillProjects(list) {
+  projSel.replaceChildren();
+  for (const p of list) { const o = el('option', '', p.name); o.value = p.name; projSel.append(o); }
+  const sep = el('option', '', '──────────'); sep.disabled = true;
+  const add = el('option', '', 'New project…'); add.value = '\u0001new';
+  const ren = el('option', '', 'Rename this project…'); ren.value = '\u0001rename';
+  projSel.append(sep, add, ren);
+  projSel.value = project; projSel.hidden = false;
+}
+function openProjDlg(mode) {
+  projDlgMode = mode;
+  $('#projdlgt').textContent = mode === 'new' ? 'New project' : 'Rename project';
+  $('#projok').textContent = mode === 'new' ? 'Create' : 'Rename';
+  $('#projname').value = mode === 'new' ? '' : project; $('#projerr').textContent = '';
+  projDlg.showModal(); $('#projname').select();
+}
+function bindProjects() {
+  projSel.addEventListener('change', async () => {
+    const v = projSel.value;
+    projSel.value = project;
+    if (v === '\u0001new') openProjDlg('new');
+    else if (v === '\u0001rename') openProjDlg('rename');
+    else if (v !== project) { if (savePending) await putSheet(); goProject(v); }
+  });
+  $('#projcancel').addEventListener('click', () => projDlg.close());
+  $('#projform').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#projname').value.trim(), err = $('#projerr');
+    if (!name) { err.textContent = 'Give the project a name.'; return; }
+    if (/[\/\\<>:"|?*]/.test(name) || name.startsWith('.')) { err.textContent = 'Names cannot contain / \\ < > : " | ? * or start with a dot.'; return; }
+    if (projDlgMode === 'rename' && name === project) { projDlg.close(); return; }
+    if (savePending) await putSheet();
+    const r = projDlgMode === 'new'
+      ? await fetch('/api/projects', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})}).catch(() => null)
+      : await fetch(projUrl(''), {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})}).catch(() => null);
+    if (r && r.ok) { projDlg.close(); goProject(name); return; }
+    err.textContent = r && r.status === 409 ? 'A project with that name already exists.' : 'That did not work. Check that server.js is running.';
   });
 }
 
 /* ---------- start ---------- */
 async function init() {
-  buildSnips(); bind();
+  bind(); bindFlow();
   try { setTier(localStorage.getItem(LS_TIER)); } catch (e) { setTier('default'); }
   const c = window.claude;
-  if (!c || typeof c.use !== 'function') { sampleState = 'off'; startLocal(); updateToolbar(); return; }
+  if (!c || typeof c.use !== 'function') {
+    let j = {};
+    if (/^https?:$/.test(location.protocol)) { try { const r = await fetch('/api/health'); if (r.ok) j = await r.json(); } catch (e) {} }
+    if (j.ok) { sample = localSample; sampleState = 'on'; } else sampleState = 'off';
+    if (j.models) bindModels(); else backend = {kind: 'claude'};
+    if (j.projects) { bindProjects(); await startProject(); if (project) bindCtx(); }
+    else startLocal(browserSheet());
+    route(); updateToolbar(); return;
+  }
   c.use('sample').then(s => { sample = s || null; sampleState = s ? 'on' : 'off'; updateToolbar(); }, () => { sampleState = 'off'; updateToolbar(); });
   const slow = setTimeout(() => notice('Still connecting to your saved sheet…'), 12000);
   let db = null;
   try { db = await c.use('db'); } catch (e) {}
   clearTimeout(slow); notice('');
-  if (db) startDb(db); else startLocal();
-  updateToolbar();
+  if (db) startDb(db); else startLocal(browserSheet());
+  route(); updateToolbar();
 }
 init();
 })();
