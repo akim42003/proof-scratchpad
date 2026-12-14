@@ -1,8 +1,0 @@
-{
-  "name": "proof-scratchpad",
-  "private": true,
-  "version": "0.1.0",
-  "description": "Shared LaTeX scratch sheet where Claude writes and checks the next step",
-  "scripts": { "test": "node test/smoke.js" },
-  "devDependencies": { "katex": "0.16.9", "mathjs": "12.4.1", "playwright": "^1.63.0" }
-}
