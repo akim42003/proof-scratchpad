@@ -291,9 +291,9 @@ body.objopen .top{max-width:1268px}
 .fedges .e.thm{stroke:var(--warn);stroke-dasharray:6 4}
 /* Scratch canvas: ink on a canvas layer under typed blocks; tools change what a pointer does. */
 .scview{background-color:var(--sheet);cursor:crosshair}
-.scview.tool-erase{cursor:cell}.scview.tool-text{cursor:text}.scview.tool-select{cursor:default}.scview.tool-hand,.scview.spacepan{cursor:grab}
+.scview.tool-erase{cursor:cell}.scview.tool-text{cursor:text}.scview.tool-select{cursor:default}.scview.tool-hand,.scview.spacepan{cursor:grab}.scview.tool-none{cursor:default}
 .sccanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scview.tool-pen .sb,.scview.tool-erase .sb,.scview.tool-hand .sb,.scview.spacepan .sb{pointer-events:none}
+.scview.tool-pen .sb,.scview.tool-none .sb,.scview.tool-erase .sb,.scview.tool-hand .sb,.scview.spacepan .sb{pointer-events:none}
 .sb{position:absolute;left:0;top:0;width:max-content;max-width:560px;min-width:40px;padding:2px 6px;border-radius:6px;font:400 1.2rem/1.45 var(--display);color:var(--ink);white-space:normal}
 .sb .katex{font-size:1em}
 .sb .katex-display{margin:.1em 0;text-align:left}
@@ -377,21 +377,22 @@ body.objopen .top{max-width:1268px}
 <section id="scratch" class="flow" aria-label="Scratch canvas" hidden>
   <div class="flowbar">
     <div class="seg" role="group" aria-label="Tool" id="sctools">
-      <button type="button" data-tool="pen" title="Pen (P). Turn the pen over to erase.">Pen</button>
+      <button type="button" data-tool="none" title="Pointer (V): the pen only moves the cursor and nothing is drawn. Press F for the pen.">Pointer</button>
+      <button type="button" data-tool="pen" title="Pen (F). Turn the pen over to erase.">Pen</button>
       <button type="button" data-tool="erase" title="Eraser (E): rub out whole strokes">Eraser</button>
       <button type="button" data-tool="text" title="Text (T): click anywhere to type LaTeX">Text</button>
-      <button type="button" data-tool="select" title="Select (V): drag a box around work to move it, delete it, or ask about it">Select</button>
+      <button type="button" data-tool="select" title="Select (S): drag a box around work to move it, delete it, or ask about it">Select</button>
       <button type="button" data-tool="hand" title="Hand (H): drag to move around. Space + drag works with any tool.">Hand</button>
     </div>
-    <button type="button" id="sc-undo" class="btn" title="⌘Z">Undo</button>
-    <button type="button" id="sc-redo" class="btn" title="⌘⇧Z">Redo</button>
+    <button type="button" id="sc-undo" class="btn" title="U or ⌘Z">Undo</button>
+    <button type="button" id="sc-redo" class="btn" title="R or ⌘⇧Z">Redo</button>
     <button type="button" id="sc-out" class="btn" aria-label="Zoom out">−</button><span id="sc-pct" class="fpct">100%</span><button type="button" id="sc-in" class="btn" aria-label="Zoom in">+</button>
     <button type="button" id="sc-fit" class="btn">Fit</button>
     <span class="fhint">Write or type anywhere. Ask Claude below: it sees what is on screen, or what you selected, and answers on the canvas.</span>
     <button type="button" id="sc-clear" class="btn">Clear canvas</button>
   </div>
   <div id="scbody" class="fbody">
-    <div id="scview" class="fview scview tool-pen">
+    <div id="scview" class="fview scview tool-none">
       <canvas id="sccanvas" class="sccanvas"></canvas>
       <div id="scworld" class="fworld"><div id="scsel" class="scsel" hidden></div></div>
       <div id="scselbar" class="scselbar" hidden><button type="button" class="btn" id="scsel-sheet" title="Copy this work into the sheet as lines; handwriting is written out in LaTeX">Add to sheet</button><button type="button" class="btn" id="scsel-del">Delete</button></div>
@@ -1531,7 +1532,7 @@ function bindObjs() {
 const scView = $('#scview'), scCanvas = $('#sccanvas'), scWorld = $('#scworld'), scSelEl = $('#scsel');
 const scBlocks = new Map();   // block id -> {el, m, tex, by}
 const LS_SCV = () => 'proofpad.scview:' + (project || '');
-let scOn = false, scRaf = 0, scv = {x: 80, y: 60, k: 1}, scTool = 'pen', scSel = null, scDrag = null, scEdit = null;
+let scOn = false, scRaf = 0, scv = {x: 80, y: 60, k: 1}, scTool = 'none', scSel = null, scDrag = null, scEdit = null;
 let scSpace = false, scBusy = null, scTap = null, scLog = [], scChatKey;
 const scPointers = new Map(), scUndo = [], scRedo = [];
 function cleanSc(d) {
@@ -1739,7 +1740,7 @@ function scEraseAt(w) {
 }
 function bindScratch() {
   for (const b of $('#sctools').querySelectorAll('button')) b.addEventListener('click', () => scSetTool(b.dataset.tool));
-  scSetTool('pen');
+  scSetTool('none');
   scView.addEventListener('pointerdown', e => {
     if (e.target.closest('.scask, button, textarea')) return;
     e.preventDefault();
@@ -1753,6 +1754,7 @@ function bindScratch() {
     if (scEdit) scEndEdit();
     const pen = e.pointerType === 'pen', eraserEnd = e.button === 5 || (e.buttons & 32) !== 0;
     if (e.pointerType === 'touch' || e.button === 1 || scSpace || scTool === 'hand') { scDrag = {type: 'pan', sx: e.clientX, sy: e.clientY, vx: scv.x, vy: scv.y}; scView.classList.add('panning'); return; }
+    if (scTool === 'none') { scView.releasePointerCapture(e.pointerId); scPointers.delete(e.pointerId); return; }   // pointer: touching down does nothing
     if (eraserEnd || scTool === 'erase' || (pen && e.button === 2)) { scDrag = {type: 'erase'}; scEraseAt(w); return; }
     if (scTool === 'pen') {
       const it = {id: scId(), t: 'ink', s: [Math.round(w.x), Math.round(w.y), penP(e)], by: 'you'};
@@ -1836,6 +1838,7 @@ function bindScratch() {
     if (e.ctrlKey || e.metaKey) { const p = scPt(e); scZoomAt(p.sx, p.sy, Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)); }
     else { scv.x -= e.deltaX; scv.y -= e.deltaY; scSaveView(); scQueue(); }
   }, {passive: false});
+  const SC_KEYS = {v: 'none', f: 'pen', e: 'erase', t: 'text', s: 'select', h: 'hand'};
   document.addEventListener('keydown', e => {
     if (!scOn || e.target.closest('input, textarea, select')) return;
     const k = e.key.toLowerCase();
@@ -1843,7 +1846,9 @@ function bindScratch() {
     else if ((e.key === 'Delete' || e.key === 'Backspace') && scSel && scSel.ids.size) { e.preventDefault(); scSnap(); for (const id of scSel.ids) dropSc(id); scSel = null; }
     else if (e.key === 'Escape') { scSel = null; scQueue(); }
     else if (e.key === ' ' && !scSpace) { e.preventDefault(); scSpace = true; scView.classList.add('spacepan'); }
-    else if (!e.metaKey && !e.ctrlKey && !e.altKey && {p: 'pen', e: 'erase', t: 'text', v: 'select', h: 'hand'}[k]) scSetTool({p: 'pen', e: 'erase', t: 'text', v: 'select', h: 'hand'}[k]);
+    else if (e.metaKey || e.ctrlKey || e.altKey) return;
+    else if (k === 'u' || k === 'r') { e.preventDefault(); scUndoStep(k === 'r'); }
+    else if (SC_KEYS[k]) scSetTool(SC_KEYS[k]);
   });
   document.addEventListener('keyup', e => { if (e.key === ' ') { scSpace = false; scView.classList.remove('spacepan'); } });
   $('#sc-undo').addEventListener('click', () => scUndoStep(false));

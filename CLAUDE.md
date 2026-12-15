@@ -275,9 +275,10 @@ The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
   `max-content` up to 560 px. Tools: pen (the eraser end or side button
   erases), eraser, text (click to type, ⌘Enter or Esc ends), select (box
   select, move, Delete, double-click to edit; a single selected block gets
-  Edit / Add to sheet / Delete) and hand. Space+drag, two-finger scroll, touch
-  and the middle button pan; ⌘/Ctrl+wheel and pinch zoom. P/E/T/V/H switch
-  tools. Undo/redo (`scSnap`/`scRestore`) keep up to 60 whole-canvas
+  Edit / Add to sheet / Delete), hand, and pointer (`none`: a touch-down does
+  nothing, so a Wacom pen that clicks with pressure can just move the cursor). Space+drag, two-finger scroll, touch
+  and the middle button pan; ⌘/Ctrl+wheel and pinch zoom. Keys (for a tablet's express keys): V pointer, F pen, E
+  eraser, T text, S select, H hand, U undo, R redo. Undo/redo (`scSnap`/`scRestore`) keep up to 60 whole-canvas
   snapshots. The prompt box at the bottom calls `scAskClaude`. The region
   (`scRegion`: the selection box, else the selected items plus a margin, else
   the screen minus the prompt strip) is trimmed to its work by `scCrop`, with
