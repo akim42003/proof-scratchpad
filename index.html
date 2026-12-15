@@ -151,7 +151,7 @@ body.objopen .top{max-width:1268px}
 .stale{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:.8125rem;color:var(--warn)}
 .stale .btn{min-height:28px;padding:2px 10px;font-size:.8125rem;color:var(--ink)}
 .tag{font-size:.6875rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.row.claude .tag{color:var(--pen)}
+.row.claude .tag,.row.both .tag{color:var(--pen)}
 /* Text and math share one size, as on a typeset page: KaTeX's own 1.21em scale-up moves onto the line. */
 .math{min-height:2.25rem;padding:6px 0;overflow-x:auto;overflow-y:hidden;overflow-wrap:anywhere;cursor:text;border-radius:4px;font:400 1.285rem/1.5 var(--display)}
 .math .katex,.rev .fix .katex{font-size:1em}
@@ -708,7 +708,7 @@ function clean(d) {
   // ob: the text the object table was last updated from, so an unchanged line is not read twice.
   // src: the canvas items the line was made from ({ids, g: the lines made together, sig}).
   const src = d.src && Array.isArray(d.src.ids) ? Object.assign({ids: d.src.ids.filter(x => typeof x === 'string' && x.length < 64).slice(0, 400), g: str(d.src.g, 64), sig: str(d.src.sig, 20000)}, d.src.ink ? {ink: true} : {}) : null;
-  return {src, pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', via: str(d.via, 60), note: str(d.note, 240), ex: d.ex === true, ck, rev, g, dep, br, ob: str(d.ob, 4000), ink: cleanInk(d.ink)};
+  return {src, both: d.both === true, pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', via: str(d.via, 60), note: str(d.note, 240), ex: d.ex === true, ck, rev, g, dep, br, ob: str(d.ob, 4000), ink: cleanInk(d.ink)};
 }
 function toDoc(L) {
   const o = {pos: L.pos, tex: L.tex, by: L.by};
@@ -723,6 +723,7 @@ function toDoc(L) {
   if (L.ob) o.ob = L.ob;
   if (L.ink) o.ink = L.ink;
   if (L.src) o.src = L.src;
+  if (L.both) o.both = true;
   return o;
 }
 
@@ -747,8 +748,9 @@ function placeRow(L) {
 function paint(L) {
   const E = L.el, has = !!L.tex.trim();
   E.row.classList.toggle('claude', L.by === 'claude');
+  E.row.classList.toggle('both', !!L.both);
   E.row.classList.toggle('blank', !has);
-  E.tag.textContent = L.by === 'claude' ? (L.via || 'Claude') : L.ink || (L.src && L.src.ink) ? 'Handwritten' : '';
+  E.tag.textContent = L.both ? 'You + ' + (L.via || 'Claude') : L.by === 'claude' ? (L.via || 'Claude') : L.ink || (L.src && L.src.ink) ? 'Handwritten' : '';
   E.tag.hidden = !E.tag.textContent;
   renderTex(E.math, L.tex, E.err);
   flowQueue(); leanQueue();
@@ -1034,7 +1036,7 @@ function applyRemote(id, R) {
   if (L.dirty) return;
   let changed = false;
   if (R.tex !== L.tex) { L.tex = R.tex; changed = true; }
-  for (const k of ['by', 'via', 'note', 'ex', 'ob']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
+  for (const k of ['by', 'via', 'note', 'ex', 'ob', 'both']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
   for (const k of ['ck', 'rev', 'g', 'dep', 'br', 'ink', 'src']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
   if (R.pos !== L.pos) { L.pos = R.pos; changed = true; placeRow(L); }
   if (changed) pathQueue();
@@ -1893,7 +1895,23 @@ function scStatus(t, bad, working, who) {
 // Handwriting is written out by Claude (Fast), faithfully, one line per step, and the lines made together
 // share src.g; when that ink changes, the lines say so and offer Re-read rather than spend a read per stroke.
 const srcSig = ids => ids.map(id => { const it = scr.get(id); return !it ? '-' : it.t === 'tex' ? 't' + it.tex.length + ':' + it.tex.slice(0, 40) : 'i' + it.s.length + ':' + (it.s[it.s.length - 3] - it.s[0]) + ',' + (it.s[it.s.length - 2] - it.s[1]); }).join('|');
-const isBlockLine = L => L.src && L.src.ids.length === 1 && !L.src.ink;
+// A line made only from typed blocks (one, or a row of them) follows them; handwriting needs a Re-read.
+const isBlockLine = L => L.src && !L.src.ink;
+// Pieces of one row joined into one line: all-math pieces become one display equation, else text with inline math.
+function mergeTex(parts) {
+  if (parts.length === 1) return parts[0];
+  const inner = t => { const m = t.trim().match(/^(?:\\\[([\s\S]*)\\\]|\$\$([\s\S]*)\$\$|\\\(([\s\S]*)\\\)|\$([^$]*)\$)$/); return m ? (m[1] ?? m[2] ?? m[3] ?? m[4]).trim() : null; };
+  const ins = parts.map(inner);
+  if (ins.every(x => x != null)) return '\\[ ' + ins.join(' ') + ' \\]';
+  return parts.map((t, i) => ins[i] != null ? '$' + ins[i] + '$' : t.trim()).join(' ');
+}
+const rowItems = ids => ids.map(id => scr.get(id)).filter(it => it && it.t === 'tex').sort((a, b) => a.x - b.x);
+function rowLine(its) {
+  const tex = mergeTex(its.map(it => it.tex)), claude = its.filter(it => it.by === 'claude');
+  const by = claude.length === its.length ? 'claude' : 'you', one = its.length === 1 && its[0];
+  return {tex, by, via: claude.length ? claude[0].via || '' : '', both: claude.length > 0 && claude.length < its.length,
+    ck: one && one.ck && one.ck.f === one.tex ? {a: one.ck.a, b: one.ck.b, f: tex} : null};
+}
 function srcState(L) {
   if (!L.src) return '';
   const there = L.src.ids.filter(id => scr.has(id));
@@ -1906,11 +1924,12 @@ function srcSync() {
   if (!shown) return;
   for (const L of lines.values()) {
     if (!L.src) continue;
-    const it = isBlockLine(L) && scr.get(L.src.ids[0]);
-    if (it && it.t === 'tex' && it.tex !== L.tex && !(scEdit && scEdit.id === it.id)) {
-      L.tex = it.tex; L.by = it.by; L.via = it.via || '';
-      L.ck = it.ck && it.ck.f === it.tex ? {a: it.ck.a, b: it.ck.b, f: it.tex} : null;
-      touch(L, true); paint(L); objWait.add(L.id);
+    const its = isBlockLine(L) ? rowItems(L.src.ids) : [];
+    if (its.length && !its.some(it => scEdit && scEdit.id === it.id)) {
+      const d = rowLine(its);
+      if (d.tex !== L.tex || d.by !== L.by || d.both !== L.both) {
+        Object.assign(L, d); touch(L, true); paint(L); objWait.add(L.id);
+      }
     }
     const st = srcState(L);
     if (st !== L.srcSt) { L.srcSt = st; paintSrc(L); }
@@ -1925,7 +1944,10 @@ function paintSrc(L) {
   E.stale.append(el('span', '', st === 'gone' ? 'Its work was deleted from the canvas.' : 'Its work changed on the canvas.'));
   if (st === 'changed') {
     const b = el('button', 'btn', 'Re-read'); b.type = 'button';
-    b.addEventListener('click', () => scToSheet(L.src.ids.filter(id => scr.has(id)), L.src.g));
+    b.addEventListener('click', () => {
+      const ids = new Set(); for (const M of curPath()) if (M.src && M.src.g === L.src.g) for (const id of M.src.ids) if (scr.has(id)) ids.add(id);
+      scToSheet([...ids], L.src.g);
+    });
     E.stale.append(b);
   }
 }
@@ -1959,6 +1981,20 @@ function scSheetAppend(items, replace) {
   const q = curPath(), ks = made.map(N => q.indexOf(N) + 1);
   return ks.length === 1 ? `line (${ks[0]})` : `lines (${ks[0]})–(${ks[ks.length - 1]})`;
 }
+// Group items into rows by position: an item joins the row its vertical middle falls in (or whose middle
+// falls in it). Claude's circles and arrows are not text and are left out. Each row is sorted left to right.
+function scRows(its) {
+  const rows = [];
+  const mid = b => (b.y0 + b.y1) / 2;
+  for (const it of its.filter(it => !(it.t === 'ink' && it.by === 'claude')).sort((a, b) => mid(scBox(a)) - mid(scBox(b)))) {
+    const b = scBox(it), r = rows[rows.length - 1];
+    if (r && ((mid(b) >= r.y0 && mid(b) <= r.y1) || ((r.y0 + r.y1) / 2 >= b.y0 && (r.y0 + r.y1) / 2 <= b.y1))) {
+      r.its.push(it); r.y0 = Math.min(r.y0, b.y0); r.y1 = Math.max(r.y1, b.y1);
+    } else rows.push({its: [it], y0: b.y0, y1: b.y1});
+  }
+  for (const r of rows) r.its.sort((a, b) => scBox(a).x0 - scBox(b).x0);
+  return rows;
+}
 // Which line already holds this canvas item?
 const lineOf = id => curPath().find(L => L.src && L.src.ids.includes(id));
 async function scToSheet(ids, replace) {
@@ -1970,7 +2006,7 @@ async function scToSheet(ids, replace) {
     if (!texs.length) { scStatus('Only Claude\'s marks are selected; there is nothing to copy.', true); return; }
     const fresh = texs.filter(it => !lineOf(it.id));
     if (!fresh.length) { const L = lineOf(texs[0].id); scStatus('Already on the sheet' + (L ? ' as line (' + (curPath().indexOf(L) + 1) + ')' : '') + '. Edit the block and the line follows.'); return; }
-    const where = scSheetAppend(fresh.map(it => ({tex: it.tex, by: it.by, via: it.via || '', ck: it.ck && it.ck.f === it.tex ? {a: it.ck.a, b: it.ck.b, f: it.tex} : null, src: {ids: [it.id], g: 'g' + newId(), sig: ''}})));
+    const where = scSheetAppend(scRows(fresh).map(r => Object.assign(rowLine(r.its), {src: {ids: r.its.map(it => it.id), g: 'g' + newId(), sig: ''}})));
     scStatus('Added to the sheet as ' + where + (fresh.length < texs.length ? '; the rest was already there' : '') + '.'); return;
   }
   if (!replace) {
@@ -1983,26 +2019,48 @@ async function scToSheet(ids, replace) {
   for (const it of its) { const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
   const r = {x: x0 - 16, y: y0 - 16, w: x1 - x0 + 32, h: y1 - y0 + 32};
   const blocks = texs.map((it, i) => ['T' + (i + 1), it]), pic = scImage(r, blocks, new Set(ids));
+  const label = new Map(blocks.map(([l, it]) => [it.id, l])), X = x => Math.round((x - r.x) * pic.k);
+  const rows = scRows(its), rowText = rows.map((row, i) => {
+    const parts = []; let ink = null;
+    for (const it of row.its) {
+      const b = scBox(it);
+      if (it.t === 'ink') { if (ink && b.x0 - ink.x1 < 60) ink.x1 = Math.max(ink.x1, b.x1); else parts.push(ink = {x0: b.x0, x1: b.x1}); }
+      else { ink = null; parts.push(`${label.get(it.id)} [${it.by === 'claude' ? 'Claude' : 'person'}] (x ${X(b.x0)}-${X(b.x1)})`); }
+    }
+    return `Row ${i + 1} (y ${Math.round((row.y0 - r.y) * pic.k)}-${Math.round((row.y1 - r.y) * pic.k)}): ` + parts.map(q => typeof q === 'string' ? q : `handwriting (x ${X(q.x0)}-${X(q.x1)})`).join(', then ');
+  }).join('\n');
   const p = curPath(), body = sheetText(p, Math.max(0, p.length - 30), p.length), table = objTable();
   const prompt = `You are copying part of a person's scratch canvas into their linear sheet, the clean write-up of their proof. ${SHEET_INTRO}\n\n` +
     (body ? `SHEET SO FAR\n${body}\n\n` : '') + (table ? `OBJECTS\n${table}\n\n` : '') +
     `The image is the work they selected: their handwriting in black${blocks.length ? ', and typed blocks drawn as labelled boxes whose content is:\n' + blocks.map(([l, it]) => `${l}: ${it.tex.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n') : ''}.\n\n` +
+    `ROWS\nThe page grouped the selection into rows by position, each left to right:\n${rowText}\n\n` +
     `TASK\nWrite this work out as lines to add at the end of the sheet, in reading order (top to bottom, left to right).\n\nRULES\n` +
-    `- Transcribe exactly what is written. Do not correct mistakes, finish anything or add steps: a wrong sign stays wrong.\n` +
-    `- One LINE per statement or step, in the sheet's format: text, math inside $...$, or a line that is only math as \\[ ... \\]. A chain like "A = B = C" written across lines is one line.\n` +
+    `- Transcribe exactly what is written. Do not correct mistakes, finish anything or add steps: a wrong sign stays wrong. Copy a typed block's content from its text above, not from the picture.\n` +
+    `- Each row is one LINE, read left to right, with its handwriting and typed blocks joined in that order: handwriting ending in "=" (or another relation) with a block to its right is one line, the handwriting followed by the block's content. If the block repeats the left side already written, do not repeat it. Split a row only if it clearly holds two separate statements; a chain continued on the next row may join it.\n` +
+    `- Lines are in the sheet's format: text, math inside $...$, or a line that is only math as \\[ ... \\].\n` +
+    `- Begin each LINE with the rows it covers in brackets: LINE [1]: ... or LINE [2,3]: ...\n` +
     `- Read unclear marks the way the sheet and the objects use them. Scribbled-out writing is deleted. Circles, arrows and underlines are not text.\n` +
     `- If something cannot be read with confidence, give your best reading and name it in NOTE (at most 15 words); otherwise NOTE is a hyphen.\n\n` +
-    `Reply only with lines of this form:\nLINE: ...\nLINE: ...\nNOTE: ...`;
+    `Reply only with lines of this form:\nLINE [1]: ...\nLINE [2]: ...\nNOTE: ...`;
   const ctl = new AbortController(); scBusy = ctl; $('#scgo').textContent = 'Stop';
   const say = (t, bad, working) => { scStatus(t, bad, working, working ? viaName() || 'Claude' : ''); if (replace) notice(working ? '' : t); };
   say('Writing out the ' + (replace ? 'changed handwriting' : 'selection') + ' for the sheet…', false, true);
   try {
     const res = await sample(prompt, {signal: ctl.signal, modelTier: 'quick', cache: false, images: [pic.img]});
     const got = [], noteM = String(res.text).match(/^\s*\**NOTE\**\s*:\s*(.*)$/im);
-    for (const m of String(res.text).matchAll(/^\s*\**LINE\**\s*:\s*(.+)$/gim)) { const t = asLine(dash(m[1])); if (t) got.push(t.slice(0, 4000)); }
+    for (const m of String(res.text).matchAll(/^\s*\**LINE\**\s*(?:\[([\d,\s]*)\])?\s*:\s*(.+)$/gim)) {
+      const t = asLine(dash(m[2])); if (!t) continue;
+      const rs = (m[1] || '').split(',').map(x => rows[+x - 1]).filter(Boolean);
+      got.push({tex: t.slice(0, 4000), rows: rs});
+    }
     if (!got.length) { say('Nothing in the selection could be read as a line.', true); return; }
-    const src = {ids: its.map(it => it.id), g: replace || 'g' + newId(), sig: srcSig(its.map(it => it.id)), ink: true};
-    const where = scSheetAppend(got.slice(0, 40).map(tex => ({tex, by: 'you', via: '', src})), replace);
+    // Each line links to the items of its rows (all of them when Claude named none); Re-read redoes the group.
+    const g = replace || 'g' + newId();
+    const where = scSheetAppend(got.slice(0, 40).map(x => {
+      const mine = x.rows.length ? x.rows.flatMap(row => row.its) : its, ids = mine.map(it => it.id);
+      const claude = mine.filter(it => it.t === 'tex' && it.by === 'claude');
+      return {tex: x.tex, by: 'you', via: claude.length ? claude[0].via || '' : '', both: claude.length > 0, src: {ids, g, sig: srcSig(ids), ink: true}};
+    }), replace);
     const note = noteM ? dash(noteM[1]) : '';
     say((replace ? 'Read again as ' : 'Added to the sheet as ') + where + '.' + (note ? ' Not sure about: ' + note : ''));
   } catch (e) {
@@ -2104,6 +2162,7 @@ function scPrompt(instr, r, pic, blocks, sel) {
     `REQUEST\n${instr}\n\n` +
     `RULES\n- The person drives the proof; you are their calculator and checker. Do exactly what the request asks and nothing more: do not continue the proof, add steps, give examples or suggest directions unless asked.\n` +
     `- On the canvas write math, not prose. A BLOCK is the result itself: an expression, an equation or inequality, a corrected line. At most a two- or three-word label may go with it ("cross term", "should be"). No sentences or explanations on the canvas. One block is usually enough.\n` +
+    `- When the request is to finish something the person wrote that ends in "=" (or another relation) with the right side missing, put the BLOCK on that same line, just right of the relation (its y the top of that written line), and write only the missing right side, not the left side again.\n` +
     `- BLOCK x y gives the block's top-left corner in image pixels: beside the work it is about, in empty space, never on top of writing. Its lines are in this format: math inside $...$, or a line that is only math as \\[ ... \\]. No numbered environments.\n` +
     `- MARK x y w h draws a circle around the box at x,y of size w by h, for instance around a mistake; often a circle and the corrected term are the whole answer. ARROW x1 y1 x2 y2 draws an arrow from the first point to the second. Use them only when they make the answer clearer.\n` +
     `- Words go in SAY, which is shown in a side chat, not on the canvas: at most 3 short sentences, and only what the person needs, such as how you read unclear handwriting, a condition the result needs, or exactly where an error is. Leave SAY out when the math speaks for itself. If the request is a question in words ("why…?"), answer in SAY and write no block.\n` +

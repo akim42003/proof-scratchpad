@@ -193,9 +193,12 @@ The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
   editor are removed when the sheet opens. Clear sheet removes every line and
   object but not the canvas.
 - Line `src`: `{ids, g, sig, ink?}`, the canvas items it was made from. A
-  line from one typed block (`isBlockLine`) follows the block: `srcSync`
-  (queued by `saveSc`/`dropSc`/merges) copies the block's text, author and
-  numeric check into the line and queues an objects read. Lines transcribed
+  line made only from typed blocks (`isBlockLine`: one block, or a row of
+  them) follows them: `srcSync` (queued by `saveSc`/`dropSc`/merges) rebuilds
+  it with `rowLine` (`mergeTex` joins a row: all-math pieces into one
+  `\[…\]`, else text with inline math; a single block keeps its numeric
+  check) and queues an objects read. `both: true` marks a line that is partly
+  the person's and partly Claude's, tagged "You + Claude". Lines transcribed
   from handwriting share `g`; when any of their items change (`srcSig`, a
   translation-invariant signature) or vanish, `paintSrc` shows a notice with
   Re-read, which runs `scToSheet(ids, g)` and replaces the group's lines in
@@ -306,11 +309,20 @@ The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
   Canvas → sheet is manual, by the person's choice, since the canvas holds
   dead ends: a box selection holding work gets a bar with Add to sheet /
   Delete (`#scselbar`, screen pixels), and a single block's bar has Add to
-  sheet too. `scToSheet` makes each typed block its own linked line (blocks
-  already on the sheet are skipped). With the person's ink in the selection it
-  sends a PNG of only the selected items (Fast) and asks for a faithful
-  transcription as `LINE:` lines in reading order plus a `NOTE:` on doubtful
-  marks; ink already on the sheet is refused with a pointer to Re-read.
+  sheet too. `scRows` groups the selection into rows (an item joins the row
+  its vertical middle falls in; Claude's marks left out), each sorted left to
+  right; one row is one sheet line. This is how a handwritten `U_1U_1^T =`
+  and Claude's block after it become a single line. `scToSheet` turns a
+  typed-only selection into one linked line per row with no Claude call
+  (blocks already on the sheet are skipped). With the person's ink in the
+  selection it sends a PNG of only the selected items (Fast) plus the rows as
+  text, and asks for a faithful transcription as `LINE [rows]: …` lines (one
+  per row; a block that repeats the written left side is not repeated) plus a
+  `NOTE:` on doubtful marks. Each line links to its rows' items; Re-read
+  redoes the whole group `g`. Ink already on the sheet is refused with a
+  pointer to Re-read. The canvas prompt tells Claude to put a completion of
+  something ending in "=" on that line, just right of it, without the left
+  side.
   `scSheetAppend` adds the lines after the last non-empty line (or in place of
   a Re-read group) and queues them for one objects read, so the objects table
   and the graph pick them up. Merges from elsewhere leave alone the

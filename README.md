@@ -104,7 +104,10 @@ be answered briefly Claude asks you a question instead of guessing. A rewrite
 Claude writes is checked at random numbers, shown under the block. You can
 move, edit or delete anything it writes. To put work on the sheet, drag a box
 around it with Select and press **Add to sheet**: typed blocks go as they are,
-and Claude writes handwriting out exactly as written. Undo with ⌘Z. Space +
+and Claude writes handwriting out exactly as written. Work on one row becomes
+one line, so handwritten `U_1U_1^T =` with Claude's answer next to it is a
+single line, tagged **You + Claude**. Ask Claude to finish something that ends
+in "=" and it writes just the right side, on that line. Undo with ⌘Z. Space +
 drag or two-finger scroll pans, and ⌘ + scroll zooms. Questions about
 handwriting need `node server.js`, since Claude reads it as a picture (cropped
 to the work and at most 1000 px a side); questions about typed work only are
