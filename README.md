@@ -1,10 +1,12 @@
 # Proof scratchpad
 
-Type LaTeX on numbered lines and it compiles as you type. Ask Claude for the
-next step, an expansion, a simplification, a factorisation or a check of a
-line. Each step Claude writes is tested at random numbers where possible.
+Work out a proof on a free-form canvas, by hand with a pen or tablet or in
+typed LaTeX, and ask Claude for the small parts: an expansion, a
+simplification, a check. You choose which work goes onto the sheet, a
+numbered, read-only outline of the proof that feeds the objects table, the
+graph and Lean. Claude's rewrites are tested at random numbers where possible.
 
-Open `index.html` in a browser for the editor and checker. Claude steps and
+Open `index.html` in a browser for the canvas and sheet. Claude steps and
 syncing work when the page runs as a claude.ai artifact; see `CLAUDE.md` for
 why, and for the project notes.
 
@@ -60,12 +62,12 @@ qwen2.5 (7B) never called one in testing. Models trained for tool use
 (qwen3, llama3.1 and up) are the ones to try.
 
 **Lean.** With a Lean + Mathlib workspace in `lean/` (see below), **Lean** in
-the header opens its own page (`#lean`) that formalizes the attempt you are viewing: Claude
+the header opens its own page (`#lean`) that formalizes the sheet: Claude
 writes a theorem with one step per sheet line, compiling against Mathlib until
 it checks, and the server compiles the result again so the verdict (proved,
-some steps `sorry`, or errors) is Lean's. The page lists the attempt's lines
+some steps `sorry`, or errors) is Lean's. The page lists the sheet's lines
 with a badge each, next to the Lean file. The file is
-`projects/<name>/formal/<attempt>.lean`; edit it in your editor and press
+`projects/<name>/formal/main.lean`; edit it in your editor and press
 **Check again**. Always read the theorem statement: it is what Lean cannot
 check for you. Setting up the workspace (about 7.5 GB):
 
@@ -73,15 +75,43 @@ check for you. Setting up the workspace (about 7.5 GB):
     lake +leanprover-community/mathlib4:lean-toolchain init Proofpad math
     printf '#!/bin/sh\ncd "$(dirname "$0")" && exec lake env lean "$@"\n' > check.sh && chmod +x check.sh
 
-**Attempts.** When an approach goes wrong, put the cursor on the last good line
-and press **Split here**. The lines below are kept as a separate attempt and
-you continue from that line. Chips under the line switch between attempts; the
-bar above the sheet renames an attempt, marks it as a dead end or as working,
-swaps it back in with **Use this attempt**, or deletes it. Claude works on the
-attempt you are viewing and is shown the set-aside ones for reference.
+**The sheet** is read-only. Lines get there from the canvas (below), and here
+you only curate: hover a line to move it up or down, take it off the sheet
+(its work stays on the canvas), or jump to its work on the canvas. A line made
+from a typed block follows that block when you edit it. A line written out
+from handwriting says so when that handwriting changes, and offers
+**Re-read**. Projects from before this change that had set-aside attempts show
+a bar that moves them onto the canvas.
 
-**Flowchart** in the header shows the sheet as boxes on a canvas: drag boxes to
-arrange a long argument, drag a box's dot onto another box to say it follows
-from it, and click a link to remove it. Scroll or drag to pan; pinch, or
-Ctrl/⌘ + scroll, to zoom. Double-click a box to edit that line. ⌘-click the
-Flowchart link to keep it open in its own tab next to the sheet.
+**Objects** in the header opens the object table beside the sheet: what the
+proof names and comes back to. That covers the givens, what is to be shown,
+what it defines, the constants it chooses (ε, δ, N), the bounds it proves along
+the way, and the theorems it uses. Claude fills the table in as you go. A step
+Claude writes brings its own updates, and a line you write is read a few
+seconds after you stop typing (on the fast model). When a line changes an
+object, for example by tightening δ, that becomes part of the object's history.
+It does not create a new object. Each object links to the lines that introduced
+and changed it. The table is read-only: to change an object, change the work
+on the canvas. **Rebuild** reads the whole sheet again.
+
+**Scratch** is the working page, and the only place you write: an unbounded canvas where you write with the
+pen and type LaTeX anywhere (Text tool, click and type), in any order. Ask
+Claude in the box at the bottom. It looks at what is on screen, or at what you
+selected with the Select tool, and answers on the canvas itself: short LaTeX
+blocks placed beside your work, and circles and arrows in its own color. Any
+explanation goes to the **Chat** panel, not the canvas, and if a request can't
+be answered briefly Claude asks you a question instead of guessing. A rewrite
+Claude writes is checked at random numbers, shown under the block. You can
+move, edit or delete anything it writes. To put work on the sheet, drag a box
+around it with Select and press **Add to sheet**: typed blocks go as they are,
+and Claude writes handwriting out exactly as written. Undo with ⌘Z. Space +
+drag or two-finger scroll pans, and ⌘ + scroll zooms. Questions about
+handwriting need `node server.js`, since Claude reads it as a picture (cropped
+to the work and at most 1000 px a side); questions about typed work only are
+sent as text.
+
+**Graph** shows the objects as boxes on a canvas. An arrow means "built from"
+and is labelled with the line where that happened; arrows from theorems are
+dashed. Drag boxes to place them; the links come from the sheet. Scroll or drag to pan; pinch, or
+Ctrl/⌘ + scroll, to zoom. Double-click a box to find it in the table and on the
+sheet. ⌘-click the Graph link to keep it open in its own tab next to the sheet.

@@ -69,17 +69,22 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
       <button type="button" id="tier-default" aria-pressed="true" title="Slower, thinks before answering">Careful</button>
     </div>
     <button type="button" id="modelbtn" class="btn" hidden>Claude</button>
-    <a id="flowbtn" class="btn" href="#flow">Flowchart</a>
+    <button type="button" id="objbtn" class="btn" aria-expanded="false" aria-controls="objs">Objects</button>
+    <a id="scbtn" class="btn" href="#scratch">Scratch</a>
+    <a id="flowbtn" class="btn" href="#flow">Graph</a>
     <a id="leanbtn" class="btn" href="#lean" hidden>Lean</a>
     <button type="button" id="ctxbtn" class="btn" aria-expanded="false" aria-controls="ctx" hidden>Context</button>
     <button type="button" id="copy" class="btn">Copy LaTeX</button>
-    <button type="button" id="clear" class="btn">Clear</button>
+    <button type="button" id="clear" class="btn" title="Take every line off the sheet; the canvas keeps its work">Clear sheet</button>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
   </div>
 </header>
 
 <style>
-main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
+.work{display:flex;justify-content:center;align-items:flex-start;gap:16px;padding:0 16px}
+main{flex:0 1 860px;min-width:0;padding:4px 0 56px}
+body.objopen .top{max-width:1268px}
+
 .lede{margin:0 0 14px;color:var(--muted);font-size:.9375rem;max-width:65ch}
 .nw{white-space:nowrap}
 .leanbtns{display:flex;flex-wrap:wrap;gap:8px}
@@ -110,18 +115,6 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .lbadge.proved{color:var(--ok)}.lbadge.sorry{color:var(--warn)}.lbadge.error{color:var(--bad)}
 .lbadge:empty{display:none}
 .bbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px;padding:8px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;font-size:.875rem}
-.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;flex:1 1 auto;min-width:0}
-.crumbs .sep{color:var(--muted)}
-.crumb{border:0;background:none;padding:2px 0;color:var(--accent);text-decoration:underline;text-underline-offset:2px}
-.bbar input{flex:0 1 12rem;min-width:7rem;padding:5px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
-.bbar select{padding:5px 6px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:.875rem;min-height:34px}
-.forks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
-.forks:empty{display:none}
-.forklabel{color:var(--muted);font-size:.75rem}
-.chip{border:1px solid var(--rule);background:var(--sheet);border-radius:999px;padding:2px 10px;font-size:.8125rem;color:var(--muted)}
-.chip[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);font-weight:500}
-.chip.dead{text-decoration:line-through;text-decoration-color:var(--bad)}
-.chip.good{border-color:var(--ok)}
 .ctx{margin:0 0 14px;padding:12px 14px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px}
 .ctx.over{outline:2px dashed var(--accent);outline-offset:-2px}
 .ctxhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
@@ -148,7 +141,15 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .row.pending{counter-increment:none}
 .row.pending::after{content:""}
 .row.claude{border-left-color:var(--pen)}
-.row.active{background:var(--lift)}
+.row.hl{background:var(--lift)}
+/* Curation: move a line, take it off the sheet, find its work on the canvas. Shown on hover, always on touch. */
+.rtools{position:absolute;right:44px;top:6px;display:flex;gap:2px;opacity:0;transition:opacity .12s}
+.row:hover .rtools,.row:focus-within .rtools{opacity:1}
+@media (hover:none){.rtools{opacity:1}}
+.rtools button{border:1px solid transparent;background:var(--sheet);border-radius:6px;min-width:28px;min-height:28px;padding:0 6px;font-size:.8125rem;color:var(--muted)}
+.rtools button:hover{border-color:var(--rule);color:var(--ink)}
+.stale{margin-top:6px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:.8125rem;color:var(--warn)}
+.stale .btn{min-height:28px;padding:2px 10px;font-size:.8125rem;color:var(--ink)}
 .tag{font-size:.6875rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .row.claude .tag{color:var(--pen)}
 /* Text and math share one size, as on a typeset page: KaTeX's own 1.21em scale-up moves onto the line. */
@@ -201,8 +202,9 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .keys kbd{font:500 .75rem/1 var(--mono);padding:2px 5px;border:1px solid var(--rule);border-radius:4px;background:var(--sheet)}
 @media (max-width:480px){.row{padding-right:42px}.row::after{right:8px}}
 </style>
+<div id="work" class="work">
 <main>
-  <p class="lede">Each line is LaTeX as in a document: plain text, with math in <span class="nw">$…$</span>, <span class="nw">\[…\]</span> or an equation environment. It compiles as you type. Ask Claude for the next step, and each step it writes is tested at random numbers wherever that is possible.</p>
+  <p class="lede">The proof read straight through. Lines come from the Scratch canvas: select work there and press Add to sheet. Here you only choose what stays and in what order; to change a line, change its work on the canvas.</p>
   <p id="notice" class="notice" role="status" hidden></p>
   <section id="ctx" class="ctx" aria-label="Context files" hidden>
     <div class="ctxhead"><h2>Context</h2><code id="ctxdir" class="ctxdir"></code></div>
@@ -217,22 +219,115 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
   </section>
   <div id="bbar" class="bbar" hidden></div>
   <ol id="sheet" class="sheet" aria-label="Derivation lines" hidden></ol>
-  <p id="empty" class="empty" hidden>This sheet is empty. Add a line and type, for instance: Expand $(a+b)^3$.</p>
-  <button type="button" id="add" class="add" hidden>+ New line</button>
-  <p class="keys"><kbd>Enter</kbd> new line &nbsp; <kbd>Shift</kbd>+<kbd>Enter</kbd> line break in the source &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Enter</kbd> Claude writes the next step &nbsp; <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd> Claude checks this line</p>
+  <p id="empty" class="empty" hidden>Nothing on the sheet yet. On the <a href="#scratch">Scratch canvas</a>, select the work that belongs in the proof and press Add to sheet.</p>
 </main>
+<aside id="objs" class="objs" aria-label="Objects" hidden>
+  <div class="ohd">
+    <h2>Objects</h2>
+    <span class="objstat working" hidden></span>
+    <span class="obtns"><button type="button" class="btn" id="objread" hidden>Read sheet</button><button type="button" class="btn" id="objrebuild" title="Clear the objects Claude found on this attempt and read every line again">Rebuild</button><button type="button" class="btn oclose" id="objclose" aria-label="Close objects">×</button></span>
+  </div>
+  <p id="objempty" class="onote">The things this proof names and comes back to: what is given, what is to be shown, the constants it chooses, the bounds it proves and the theorems it uses. Claude fills this in from the sheet's lines; to change it, change the work and add it to the sheet again.</p>
+  <div id="objlist" class="olist"></div>
+</aside>
+</div>
 
 <style>
-.toolbar{margin-top:8px;display:grid;gap:8px}
-.ask{display:flex;gap:8px}
-.ask input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
-.ask input:focus{outline:2px solid var(--accent);outline-offset:0;border-color:transparent}
 .flash{margin:0;font-size:.8125rem;color:var(--muted)}
 .flash:empty{display:none}
 .flash.bad{color:var(--bad)}
+/* Objects: what the proof names (givens, goal, choices, claims, theorems), one colour per role. */
+.r-given{--rc:var(--accent)}.r-goal{--rc:var(--ok)}.r-def{--rc:var(--muted)}.r-choice{--rc:var(--pen)}.r-claim{--rc:var(--ink)}.r-theorem{--rc:var(--warn)}
+.objs{flex:0 0 360px;min-width:0;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;margin-top:4px;padding:12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px;align-content:start}
+/* Narrower windows: a thinner column beside the sheet; narrower still, a drawer over the sheet's right side. */
+@media (max-width:1100px){.objs{flex-basis:300px}}
+@media (max-width:880px){.objs{position:fixed;z-index:20;top:0;right:0;bottom:0;width:min(380px,92vw);max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px rgb(0 0 0 / .15)}}
+.oclose{display:none}
+@media (max-width:880px){.oclose{display:inline-flex}}
+.ohd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.ohd h2{margin:0;font:600 .9375rem/1.3 var(--body);flex:1 1 auto}
+.obtns{display:flex;gap:6px}
+.obtns .btn,.orow .btn{min-height:30px;padding:2px 10px;font-size:.8125rem}
+.objstat{font-size:.8125rem;flex-basis:100%}
+.objstat.bad{color:var(--bad)}
+.objstat.bad .dot{display:none}
+.onote{margin:0;color:var(--muted);font-size:.8125rem}
+.olist{display:grid;gap:6px}
+.ogroup{margin:6px 0 0;font:600 .6875rem/1.3 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.orow{padding:6px 8px 6px 10px;border:1px solid var(--rule);border-left:3px solid var(--rc);border-radius:6px;display:grid;gap:2px;font-size:.875rem}
+.orow.hl{outline:2px solid var(--accent);outline-offset:1px}
+.ohead{display:flex;align-items:baseline;gap:8px}
+.okey{font:500 .6875rem/1 var(--mono);color:var(--muted)}
+.osym{font:400 1.1rem/1.3 var(--display);min-width:0;overflow-wrap:anywhere}
+.osym .katex{font-size:1em}
+.owhere{margin-left:auto;display:flex;flex-wrap:wrap;gap:2px 4px;justify-content:flex-end;color:var(--muted);font-size:.75rem}
+.lref{border:0;background:none;padding:0 2px;color:var(--accent);font:400 .8125rem/1.3 var(--display);text-decoration:underline;text-underline-offset:2px}
+.odef{font:400 1rem/1.45 var(--display);overflow-x:auto;overflow-wrap:anywhere}
+.odef .katex,.ohist .katex{font-size:1em}
+.odef .katex-display,.ohist .katex-display{margin:.1em 0;text-align:left}
+.odef .katex-display>.katex,.ohist .katex-display>.katex{text-align:left;white-space:normal}
+.ouses{color:var(--muted);font-size:.75rem}
+.ohist{margin:2px 0;padding:4px 8px;background:var(--paper);border-radius:6px;display:grid;gap:4px;font:400 .9rem/1.4 var(--display)}
+.ohist div{opacity:.75}
+.ohist .why{font:400 .75rem/1.3 var(--body);color:var(--muted)}
+.ohist summary,.osum{cursor:pointer;color:var(--muted);font:400 .75rem/1.3 var(--body)}
+.orow details summary{cursor:pointer;color:var(--muted);font-size:.75rem}
+.oact{display:flex;gap:6px;margin-top:2px}
+@media (hover:hover){.orow .oact{display:none}.orow:hover .oact,.orow:focus-within .oact{display:flex}}
+.oform{display:grid;gap:6px}
+.oform .mrow select,.oform input,.oform textarea{padding:5px 8px;border:1px solid var(--rule);border-radius:6px;background:var(--sheet);font-size:16px}
+.oform textarea{min-height:56px;resize:vertical;font:400 .875rem/1.4 var(--mono)}
+.oform input{font-family:var(--mono)}
+/* Graph nodes */
+.fworld .fnode{border-top:3px solid var(--rc,var(--rule));padding:8px 14px 12px}
+.fnode .ftag{color:var(--rc)}
+.fsym{font:400 1.3rem/1.3 var(--display)}
+.fsym .katex{font-size:1em}
+.fsym:empty{display:none}
+.ffoot{margin-top:4px;display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline;color:var(--muted);font-size:.6875rem}
+.ffoot .lref{font-size:.75rem}
+.fnode .ohist{margin-top:4px;font-size:.95rem}
+.fworld .fnode.goal{border-style:dashed;border-top-style:solid}
+.fedges .e.thm{stroke:var(--warn);stroke-dasharray:6 4}
+/* Scratch canvas: ink on a canvas layer under typed blocks; tools change what a pointer does. */
+.scview{background-color:var(--sheet);cursor:crosshair}
+.scview.tool-erase{cursor:cell}.scview.tool-text{cursor:text}.scview.tool-select{cursor:default}.scview.tool-hand,.scview.spacepan{cursor:grab}
+.sccanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scview.tool-pen .sb,.scview.tool-erase .sb,.scview.tool-hand .sb,.scview.spacepan .sb{pointer-events:none}
+.sb{position:absolute;left:0;top:0;width:max-content;max-width:560px;min-width:40px;padding:2px 6px;border-radius:6px;font:400 1.2rem/1.45 var(--display);color:var(--ink);white-space:normal}
+.sb .katex{font-size:1em}
+.sb .katex-display{margin:.1em 0;text-align:left}
+.sb .katex-display>.katex{text-align:left;white-space:normal}
+.sb .par{display:block;height:.4em}
+.sb.claude{color:var(--pen);border-left:2px solid var(--pen);background:color-mix(in srgb,var(--sheet) 85%,transparent)}
+.sb.sel{outline:2px solid var(--accent);outline-offset:2px}
+.sb .ck{font:400 .75rem/1.3 var(--body);margin:2px 0 0}
+.sb textarea{display:block;width:min(560px,70vw);min-height:2.4em;resize:none;overflow:hidden;padding:6px 8px;border:1px solid var(--accent);border-radius:6px;background:var(--sheet);font:400 15px/1.45 var(--mono);color:var(--ink)}
+.sbbar{position:absolute;left:0;bottom:100%;margin-bottom:6px;display:flex;gap:4px;white-space:nowrap;font:400 .8125rem/1 var(--body)}
+.sbbar .btn{min-height:28px;padding:2px 8px;font-size:.8125rem;color:var(--ink)}
+.scsel{position:absolute;left:0;top:0;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);pointer-events:none}
+.scempty{pointer-events:none}
+.scselbar{position:absolute;left:0;top:0;display:flex;gap:4px;z-index:2}
+.scselbar .btn{min-height:28px;padding:2px 10px;font-size:.8125rem;box-shadow:0 1px 4px rgb(0 0 0 / .12)}
+.scask{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));display:grid;gap:6px;padding:8px;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;box-shadow:0 4px 18px rgb(0 0 0 / .12);cursor:auto}
+.scrow{display:flex;gap:8px;align-items:flex-end}
+.scrow textarea{flex:1;min-width:0;resize:none;max-height:9em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 16px/1.4 var(--body)}
+.sclog{max-height:min(40vh,360px);overflow:auto;display:grid;gap:8px;padding:4px 4px 8px;border-bottom:1px solid var(--rule);align-content:start}
+.sclog:empty::before{content:"Claude's explanations appear here. On the canvas it writes only the math.";color:var(--muted);font-size:.8125rem}
+.msg{font-size:.875rem;line-height:1.45}
+.msg b{font-weight:600;margin-right:6px}
+.msg.you b{color:var(--muted)}
+.msg.claude b{color:var(--pen)}
+.msg .katex{font-size:1.05em}
+#scchat[aria-expanded="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+.scstat{font-size:.8125rem;color:var(--muted);display:flex;gap:8px;align-items:center;max-height:6em;overflow:auto}
+.scstat:empty{display:none}
+.scstat.bad{color:var(--bad)}
+.scstat .who{color:var(--pen);font-weight:600}
+.flabel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:0 4px;border-radius:4px;background:var(--paper);color:var(--muted);font:400 .75rem/1.3 var(--display);pointer-events:none;white-space:nowrap}
 </style>
 <style>
-/* Flowchart: the same lines as boxes on a pannable, zoomable canvas, linked by "follows from" arrows. */
+/* Object graph: the proof's objects as boxes on a pannable, zoomable canvas, linked by "built from" arrows. */
 .flow{position:fixed;left:0;right:0;bottom:0;top:var(--flow-top,64px);display:flex;flex-direction:column;background:var(--paper);border-top:1px solid var(--rule)}
 .flowbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--sheet)}
 .flowbar .btn{min-height:32px;padding:4px 10px}
@@ -240,36 +335,26 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 .fhint{color:var(--muted);font-size:.75rem;flex:1 1 260px}
 .fmsg{color:var(--bad);font-size:.8125rem}
 .fmsg:empty{display:none}
+.fbody{flex:1;display:flex;min-height:0}
+/* The object table, moved beside the canvas while the graph is shown (setView). */
+.fbody .objs{position:static;flex:0 0 340px;max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px}
 .fview{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab;background-image:radial-gradient(var(--rule) 1.2px,transparent 1.2px)}
 .fview.panning{cursor:grabbing}
 .fworld{position:absolute;left:0;top:0;transform-origin:0 0}
 .fedges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .fedges .e{fill:none;stroke:var(--muted);stroke-width:1.6}
 .fedges .e.auto{opacity:.55}
-.fedges .e.sel{stroke:var(--bad);stroke-width:2.6;opacity:1}
-.fedges .e.temp{stroke:var(--accent);stroke-dasharray:5 4}
-.fedges .hit{fill:none;stroke:transparent;stroke-width:16;pointer-events:stroke;cursor:pointer}
 .fedges marker path{fill:var(--muted)}
 .fnode{position:absolute;left:0;top:0;width:max-content;min-width:120px;max-width:460px;padding:8px 34px 12px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;box-shadow:0 1px 3px rgb(0 0 0 / .08);cursor:move;user-select:none;-webkit-user-select:none}
-.fnode.claude{border-left:3px solid var(--pen)}
-.fnode.dead{opacity:.5}
-.fnode.good{border-color:var(--ok)}
-.fnode.bad{border-color:var(--bad)}
-.fnode.target{outline:2px solid var(--accent);outline-offset:2px}
 .fnode:focus-visible{outline:2px solid var(--accent)}
-.fnum{position:absolute;right:9px;top:9px;color:var(--muted);font:400 .875rem/1 var(--display)}
 .ftag{font-size:.625rem;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.fnode.claude .ftag{color:var(--pen)}
 .ftag:empty{display:none}
 .fm{font:400 1.15rem/1.45 var(--display)}
 .fm .katex{font-size:1em}
 .fm .katex-display{margin:.1em 0;text-align:left}
 .fm .katex-display>.katex{text-align:left;white-space:normal}
 .fm .par{display:block;height:.4em}
-.fck{position:absolute;right:11px;top:28px;width:8px;height:8px;border-radius:50%}
-.fck.pass{background:var(--ok)}.fck.pos{background:var(--warn)}.fck.fail{background:var(--bad)}
-.fdot{position:absolute;left:50%;bottom:-8px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--sheet);border:2px solid var(--accent);cursor:crosshair}
-.fdel{position:absolute;left:0;top:0;transform:translate(-50%,-50%);min-height:0;padding:2px 10px;border-radius:999px;border:1px solid var(--bad);background:var(--sheet);color:var(--bad);font-size:.8125rem;white-space:nowrap}
+
 .fempty{position:absolute;inset:40% 16px auto;text-align:center;color:var(--muted)}
 </style>
 <section id="leanv" class="leanv" aria-label="Lean" hidden>
@@ -289,19 +374,56 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
     </div>
   </div>
 </section>
-<section id="flow" class="flow" aria-label="Flowchart" hidden>
+<section id="scratch" class="flow" aria-label="Scratch canvas" hidden>
+  <div class="flowbar">
+    <div class="seg" role="group" aria-label="Tool" id="sctools">
+      <button type="button" data-tool="pen" title="Pen (P). Turn the pen over to erase.">Pen</button>
+      <button type="button" data-tool="erase" title="Eraser (E): rub out whole strokes">Eraser</button>
+      <button type="button" data-tool="text" title="Text (T): click anywhere to type LaTeX">Text</button>
+      <button type="button" data-tool="select" title="Select (V): drag a box around work to move it, delete it, or ask about it">Select</button>
+      <button type="button" data-tool="hand" title="Hand (H): drag to move around. Space + drag works with any tool.">Hand</button>
+    </div>
+    <button type="button" id="sc-undo" class="btn" title="⌘Z">Undo</button>
+    <button type="button" id="sc-redo" class="btn" title="⌘⇧Z">Redo</button>
+    <button type="button" id="sc-out" class="btn" aria-label="Zoom out">−</button><span id="sc-pct" class="fpct">100%</span><button type="button" id="sc-in" class="btn" aria-label="Zoom in">+</button>
+    <button type="button" id="sc-fit" class="btn">Fit</button>
+    <span class="fhint">Write or type anywhere. Ask Claude below: it sees what is on screen, or what you selected, and answers on the canvas.</span>
+    <button type="button" id="sc-clear" class="btn">Clear canvas</button>
+  </div>
+  <div id="scbody" class="fbody">
+    <div id="scview" class="fview scview tool-pen">
+      <canvas id="sccanvas" class="sccanvas"></canvas>
+      <div id="scworld" class="fworld"><div id="scsel" class="scsel" hidden></div></div>
+      <div id="scselbar" class="scselbar" hidden><button type="button" class="btn" id="scsel-sheet" title="Copy this work into the sheet as lines; handwriting is written out in LaTeX">Add to sheet</button><button type="button" class="btn" id="scsel-del">Delete</button></div>
+      <p id="scempty" class="fempty scempty" hidden>A blank page. Write with the pen, or pick Text and click to type. Claude answers here too.</p>
+      <form id="scask" class="scask">
+        <div id="sclog" class="sclog" aria-label="Chat with Claude" hidden></div>
+        <div id="scstat" class="scstat" role="status"></div>
+        <div class="scrow">
+          <button type="button" class="btn" id="scchat" aria-expanded="false" aria-controls="sclog" title="Claude's explanations, kept off the canvas">Chat</button>
+          <textarea id="scq" rows="1" spellcheck="false" aria-label="Ask Claude about the canvas" placeholder="Ask Claude about what is on screen, or select some work first"></textarea>
+          <button type="submit" class="btn" id="scgo">Ask</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+<section id="flow" class="flow" aria-label="Object graph" hidden>
   <div class="flowbar">
     <button type="button" id="fz-out" class="btn" aria-label="Zoom out">−</button><span id="fz-pct" class="fpct">100%</span><button type="button" id="fz-in" class="btn" aria-label="Zoom in">+</button>
     <button type="button" id="fz-fit" class="btn">Fit</button>
     <button type="button" id="f-arrange" class="btn">Arrange</button>
-    <span class="fhint">Drag boxes to place them. Drag a box's dot onto another box to link them. Click a link to remove it. Double-click a box to edit it.</span>
+    <span class="objstat working" hidden></span>
+    <span class="fhint">Each box is an object of the proof, with its current definition; an arrow means "built from", labelled with the line where that happened. Drag a box's dot onto another box to link them. Click a link to remove it. Double-click a box to find it on the sheet.</span>
     <span id="fmsg" class="fmsg" role="status"></span>
   </div>
+  <div id="fbody" class="fbody">
   <div id="fview" class="fview">
     <div id="fworld" class="fworld">
       <svg id="fedges" class="fedges" width="1" height="1" aria-hidden="true"><defs><marker id="farrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs><g id="fpaths"></g></svg>
     </div>
-    <p id="fempty" class="fempty" hidden>No lines yet. Write some on the sheet.</p>
+    <p id="fempty" class="fempty" hidden>No objects yet. Write the statement on the sheet's first line, and the givens, the goal and what the proof introduces appear here.</p>
+  </div>
   </div>
 </section>
 
@@ -335,18 +457,6 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
   </form>
 </dialog>
 
-<div id="park" hidden>
-  <div id="toolbar" class="toolbar">
-    <form id="askform" class="ask">
-      <input id="ask" type="text" autocomplete="off" autocapitalize="off" aria-label="Tell Claude what to do with this line" placeholder="Tell Claude what to do: integrate by parts, substitute u = x^2">
-      <button type="submit" class="btn" id="askgo">Do it</button>
-      <button type="button" id="split" class="btn" title="Keep the lines below as a separate attempt and continue from this line">Split here</button>
-      <button type="button" id="del" class="btn">Delete line</button>
-    </form>
-    <p id="flash" class="flash" role="status"></p>
-  </div>
-</div>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/math.js"></script>
 <script>
@@ -354,15 +464,17 @@ main{max-width:860px;margin:0 auto;padding:4px 16px 56px}
 'use strict';
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const sheet = $('#sheet'), toolbar = $('#toolbar'), park = $('#park'), flashEl = $('#flash'), noticeEl = $('#notice'), syncEl = $('#sync');
+const sheet = $('#sheet'), noticeEl = $('#notice'), syncEl = $('#sync');
 
 const lines = new Map();            // id -> line {id,pos,tex,by,note,ex,ck,rev,g,dep,br,ver,dirty,el}
 const branches = new Map();         // id -> attempt {id,name,from,state}; stored beside the lines as kind: 'branch'
+const objs = new Map();             // id -> object {id,n,role,sym,hist,uses,by,g}; stored beside the lines as kind: 'obj'
+const scr = new Map();              // id -> scratch canvas item {id,t:'ink'|'tex',…}; stored beside the lines as kind: 'sc'
 let cur = '';                       // the attempt being viewed; '' is the main line
 const protectedNew = new Set();     // created here, not yet seen in a snapshot
 const goneIds = new Set();          // deleted here, may still appear in a snapshot
-let activeId = null, mode = 'loading', col = null, readOnly = false, shown = false, loadTimer = 0;
-let sample = null, sampleState = 'wait', busy = null, tier = 'default';
+let mode = 'loading', col = null, readOnly = false, shown = false, loadTimer = 0;
+let sample = null, sampleState = 'wait', tier = 'default';
 let project = null;                 // the project this page shows, when served by server.js
 let backend = {kind: 'claude'};     // or {kind: 'ollama'|'openai', url, model, key}: another model, via server.js
 const LS_LINES = 'proofpad.lines.v1', LS_TIER = 'proofpad.tier';
@@ -593,7 +705,10 @@ function clean(d) {
   // br: the attempt (branch) the line belongs to; absent for the main line.
   const br = typeof d.br === 'string' && d.br && d.br.length < 64 ? d.br : null;
   // via: the model that wrote the line, when it was not Claude.
-  return {pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', via: str(d.via, 60), note: str(d.note, 240), ex: d.ex === true, ck, rev, g, dep, br};
+  // ob: the text the object table was last updated from, so an unchanged line is not read twice.
+  // src: the canvas items the line was made from ({ids, g: the lines made together, sig}).
+  const src = d.src && Array.isArray(d.src.ids) ? Object.assign({ids: d.src.ids.filter(x => typeof x === 'string' && x.length < 64).slice(0, 400), g: str(d.src.g, 64), sig: str(d.src.sig, 20000)}, d.src.ink ? {ink: true} : {}) : null;
+  return {src, pos: Number.isFinite(+d.pos) ? +d.pos : 0, tex: str(d.tex, 4000), by: d.by === 'claude' ? 'claude' : 'you', via: str(d.via, 60), note: str(d.note, 240), ex: d.ex === true, ck, rev, g, dep, br, ob: str(d.ob, 4000), ink: cleanInk(d.ink)};
 }
 function toDoc(L) {
   const o = {pos: L.pos, tex: L.tex, by: L.by};
@@ -605,28 +720,24 @@ function toDoc(L) {
   if (L.g) o.g = L.g;
   if (L.dep) o.dep = L.dep;
   if (L.br) o.br = L.br;
+  if (L.ob) o.ob = L.ob;
+  if (L.ink) o.ink = L.ink;
+  if (L.src) o.src = L.src;
   return o;
 }
-function grow(ta) { if (!ta.offsetParent) return; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; }
 
+// The sheet is read-only: a row shows its line and offers curation (move, remove, find on the canvas).
 function makeRow(L) {
   const row = el('li', 'row'); row.dataset.id = L.id;
-  const tag = el('div', 'tag'), mathEl = el('div', 'math'), meta = el('div', 'meta'), rev = el('div', 'rev'), edit = el('div', 'edit'), forks = el('div', 'forks');
-  mathEl.tabIndex = 0; mathEl.setAttribute('role', 'button'); mathEl.setAttribute('aria-label', 'Edit this line');
-  const ta = document.createElement('textarea');
-  ta.id = 'src-' + L.id; ta.rows = 1; ta.spellcheck = false; ta.autocomplete = 'off';
-  ta.setAttribute('autocapitalize', 'off'); ta.setAttribute('autocorrect', 'off');
-  ta.setAttribute('aria-label', 'LaTeX source'); ta.placeholder = 'Text, with math in $…$ or \\[…\\], e.g. Let $f(x) = x^2$.';
-  ta.value = L.tex;
-  const err = el('p', 'err'), slot = el('div', 'slot');
-  edit.append(ta, err, slot);
-  row.append(tag, mathEl, meta, rev, forks, edit);
-  L.el = {row, tag, math: mathEl, meta, rev, forks, ta, err, slot};
-  mathEl.addEventListener('click', () => activate(L.id, true));
-  mathEl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(L.id, true); } });
-  ta.addEventListener('focus', () => activate(L.id, false));
-  ta.addEventListener('input', () => { L.tex = ta.value; touch(L); grow(ta); paint(L); });
-  ta.addEventListener('keydown', e => onKey(e, L));
+  const tag = el('div', 'tag'), mathEl = el('div', 'math'), meta = el('div', 'meta'), rev = el('div', 'rev'), stale = el('div', 'stale'), tools = el('div', 'rtools');
+  const err = el('p', 'err');
+  const mk = (t, label, f) => { const b = el('button', '', t); b.type = 'button'; b.title = b.ariaLabel = label; b.addEventListener('click', f); tools.append(b); return b; };
+  mk('↑', 'Move up', () => moveLine(L, -1));
+  mk('↓', 'Move down', () => moveLine(L, 1));
+  const find = mk('Canvas', 'Show its work on the canvas', () => scShowSrc(L));
+  mk('×', 'Take off the sheet (the canvas keeps the work)', () => { removeLine(L.id); });
+  row.append(tag, mathEl, err, meta, rev, stale, tools);
+  L.el = {row, tag, math: mathEl, meta, rev, stale, err, find};
   paint(L); placeRow(L); pathQueue();
 }
 function placeRow(L) {
@@ -637,7 +748,7 @@ function paint(L) {
   const E = L.el, has = !!L.tex.trim();
   E.row.classList.toggle('claude', L.by === 'claude');
   E.row.classList.toggle('blank', !has);
-  E.tag.textContent = L.by === 'claude' ? (L.via || 'Claude') : '';
+  E.tag.textContent = L.by === 'claude' ? (L.via || 'Claude') : L.ink || (L.src && L.src.ink) ? 'Handwritten' : '';
   E.tag.hidden = !E.tag.textContent;
   renderTex(E.math, L.tex, E.err);
   flowQueue(); leanQueue();
@@ -660,36 +771,13 @@ function paint(L) {
     if (num && ((R.v === 'follows' && num.s === 'fail') || (R.v === 'wrong' && num.s === 'pass')))
       E.rev.append(el('div', '', 'Claude and the numeric check disagree. Go by the numbers and recheck this line by hand.'));
     const btns = el('div', 'rowbtns');
-    if (R.v === 'wrong' && R.fix) {
-      const fx = el('div', 'fix'); renderTex(fx, R.fix, null); E.rev.append(fx);
-      const ins = el('button', 'btn', 'Insert correction below'); ins.type = 'button';
-      ins.addEventListener('click', () => { const N = addLine(L.id, {tex: R.fix, by: 'claude', note: 'correction of the line above'}); activate(N.id, false); });
-      btns.append(ins);
-    }
+    if (R.v === 'wrong' && R.fix) { const fx = el('div', 'fix'); renderTex(fx, R.fix, null); E.rev.append(fx); }
     const dis = el('button', 'btn', 'Dismiss'); dis.type = 'button';
     dis.addEventListener('click', () => { L.rev = null; touch(L, true); paint(L); });
     btns.append(dis); E.rev.append(btns);
   }
   E.rev.hidden = !E.rev.childNodes.length;
-}
-function activate(id, focus) {
-  const L = lines.get(id); if (!L) return;
-  if (activeId !== id) {
-    const old = lines.get(activeId); if (old) old.el.row.classList.remove('active');
-    activeId = id; L.el.row.classList.add('active'); L.el.slot.append(toolbar);
-    flash(''); grow(L.el.ta); updateToolbar();
-  }
-  if (focus && document.activeElement !== L.el.ta) { L.el.ta.focus(); const n = L.el.ta.value.length; try { L.el.ta.setSelectionRange(n, n); } catch (e) {} }
-}
-function onKey(e, L) {
-  if (e.isComposing) return;
-  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); runAct(e.shiftKey ? 'verify' : 'next'); }
-  else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const N = addLine(L.id, {tex: '', by: 'you'}); activate(N.id, true); }
-  else if (e.key === 'Backspace' && !L.el.ta.value && lines.size > 1) {
-    e.preventDefault();
-    const arr = curPath(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
-    if (removeLine(L.id) && to) activate(to.id, true);
-  }
+  paintSrc(L);
 }
 function posAfter(afterId) {
   const arr = ordered();
@@ -704,21 +792,19 @@ function addLine(afterId, data) {
     const p = curPath(), next = p[p.findIndex(x => x.id === afterId) + 1];
     data = Object.assign({br: (next ? brOf(next) : cur) || null}, data);
   }
-  const L = Object.assign({id: newId(), pos: posAfter(afterId), tex: '', by: 'you', note: '', ex: false, ck: null, rev: null, g: null, dep: null, br: null, ver: 0, dirty: false}, data);
+  const L = Object.assign({id: newId(), pos: posAfter(afterId), tex: '', by: 'you', note: '', ex: false, ck: null, rev: null, g: null, dep: null, br: null, ob: '', ink: null, ver: 0, dirty: false}, data);
   lines.set(L.id, L); protectedNew.add(L.id); makeRow(L); touch(L, true); refreshEmpty();
   return L;
 }
 function detach(id) {
   const L = lines.get(id); if (!L) return;
-  if (L.el.row.contains(toolbar)) park.append(toolbar);
   L.el.row.remove(); lines.delete(id); clearTimeout(timers.get(id)); timers.delete(id);
-  if (activeId === id) activeId = null;
   refreshEmpty(); flowQueue(); pathQueue();
 }
 function removeLine(id, force) {
   if (!lines.has(id)) return false;
-  if (!force && [...branches.values()].some(b => b.from === id)) { flash('Other attempts start from this line. Delete those attempts first.', true); return false; }
-  detach(id); protectedNew.delete(id);
+  if (!force && [...branches.values()].some(b => b.from === id)) { notice('Other attempts start from this line. Move the attempts to the canvas first.'); return false; }
+  detach(id); protectedNew.delete(id); forgetLine(id);
   if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
   else if (mode === 'local') saveLocal();
   return true;
@@ -726,15 +812,13 @@ function removeLine(id, force) {
 function refreshEmpty() {
   if (!shown) return;
   const n = curPath().length;
-  sheet.hidden = n === 0; $('#empty').hidden = n !== 0; $('#add').hidden = false;
+  sheet.hidden = n === 0; $('#empty').hidden = n !== 0;
 }
 
 /* ---------- attempts (branches) ---------- */
 // An attempt starts after a line (from) and holds the lines whose br is its id. The lines shown are a
 // path: the main line up to the first fork on the way, then that attempt's lines, and so on.
 // Splitting at a line moves everything below it on that line's own attempt into a new, kept attempt.
-const LS_BRANCH = () => 'proofpad.branch:' + (project || '');
-const BSTATE = {open: '', dead: ' ✗', good: ' ✓'};
 const cleanBranch = d => ({id: d.id, name: str(d.name, 60) || 'Attempt', from: str(d.from, 64), state: ['open', 'dead', 'good'].includes(d.state) ? d.state : 'open'});
 const branchDoc = b => ({kind: 'branch', pos: -1, name: b.name, from: b.from, state: b.state});
 const brOf = L => L.br && branches.has(L.br) ? L.br : '';
@@ -763,7 +847,6 @@ function dropBranch(id) {
 }
 function setCur(id) {
   cur = id && branches.has(id) ? id : '';
-  try { localStorage.setItem(LS_BRANCH(), cur); } catch (e) {}
   refreshPath();
 }
 let pathRaf = 0;
@@ -771,90 +854,46 @@ function pathQueue() { if (!pathRaf) pathRaf = requestAnimationFrame(() => { pat
 function refreshPath() {
   if (cur && !branches.has(cur)) cur = '';
   const p = curPath(), on = new Set(p.map(L => L.id));
-  for (const L of lines.values()) { L.el.row.hidden = !on.has(L.id); L.el.forks.replaceChildren(); }
-  // Under a line where attempts part, one chip per attempt; the one shown is pressed.
-  p.forEach((L, i) => {
-    const kids = [...branches.values()].filter(b => b.from === L.id);
-    if (!kids.length) return;
-    const own = brOf(L), shownBr = p[i + 1] ? brOf(p[i + 1]) : cur;
-    const ob = branches.get(own);
-    const opts = [{id: own, name: ob ? ob.name : 'Main line', state: ob ? ob.state : 'open', n: ownLines(own).filter(x => x.pos > L.pos).length}]
-      .concat(kids.map(b => ({id: b.id, name: b.name, state: b.state, n: ownLines(b.id).length})));
-    L.el.forks.append(el('span', 'forklabel', 'Attempts from here:'));
-    for (const o of opts) {
-      const c = el('button', 'chip ' + o.state, o.name + BSTATE[o.state] + ' · ' + o.n + (o.n === 1 ? ' line' : ' lines'));
-      c.type = 'button'; c.setAttribute('aria-pressed', String(o.id === shownBr));
-      c.addEventListener('click', () => { if (o.id !== shownBr) { setCur(o.id); const q = curPath(), last = q[q.length - 1]; if (last) activate(last.id, false); } });
-      L.el.forks.append(c);
-    }
-  });
+  for (const L of lines.values()) L.el.row.hidden = !on.has(L.id);
   renderBranchBar();
   refreshEmpty();
   leanAttemptChanged();
-  if (shown && (!activeId || !on.has(activeId)) && p.length) activate(p[p.length - 1].id, false);
+  objQueue();
   flowQueue();
 }
-let barKey = '';
+// Attempts were the old sheet's way of keeping alternatives; the canvas holds those now. A project that
+// still has some shows only its main line, with a bar offering to move the rest onto the canvas.
 function renderBranchBar() {
-  const bar = $('#bbar'), b = branches.get(cur);
+  const bar = $('#bbar');
   bar.hidden = !branches.size;
-  const chain = []; for (let x = cur; x && chain.length < 50; x = parentOf(x)) chain.unshift(x);
-  const key = JSON.stringify([cur, chain.map(x => [x, branches.get(x).name, branches.get(x).state])]);
-  if (key === barKey || bar.contains(document.activeElement)) return;
-  barKey = key; bar.replaceChildren();
-  const crumbs = el('nav', 'crumbs'); crumbs.setAttribute('aria-label', 'Attempt');
-  ['', ...chain].forEach((x, i, all) => {
-    if (i) crumbs.append(el('span', 'sep', '›'));
-    const name = x ? branches.get(x).name : 'Main line';
-    if (i === all.length - 1) crumbs.append(el('strong', '', name));
-    else { const a = el('button', 'crumb', name); a.type = 'button'; a.addEventListener('click', () => setCur(x)); crumbs.append(a); }
-  });
-  bar.append(crumbs);
-  if (!b) return;
-  const name = el('input'); name.value = b.name; name.maxLength = 60; name.setAttribute('aria-label', 'Attempt name');
-  name.addEventListener('change', () => { b.name = name.value.trim() || b.name; saveBranch(b); barKey = ''; refreshPath(); });
-  const st = el('select'); st.setAttribute('aria-label', 'Attempt status');
-  for (const [v, t] of [['open', 'Open'], ['dead', 'Dead end'], ['good', 'Works']]) { const o = el('option', '', t); o.value = v; st.append(o); }
-  st.value = b.state;
-  st.addEventListener('change', () => { b.state = st.value; saveBranch(b); barKey = ''; refreshPath(); });
-  const use = el('button', 'btn', 'Use this attempt'); use.type = 'button';
-  use.title = 'Swap this attempt with the lines it replaced, so it continues the line above';
-  use.addEventListener('click', () => promote(b.id));
-  const del = el('button', 'btn', 'Delete attempt'); del.type = 'button'; let armed = 0;
-  del.addEventListener('click', () => {
-    if (!armed) { del.textContent = 'Delete its lines?'; armed = setTimeout(() => { armed = 0; del.textContent = 'Delete attempt'; }, 4000); return; }
-    clearTimeout(armed); deleteAttempt(b.id);
-  });
-  bar.append(name, st, use, del);
+  if (!branches.size || bar.querySelector('button')) return;
+  bar.replaceChildren();
+  const n = branches.size, t = el('span', '', `This project has ${n} set-aside attempt${n === 1 ? '' : 's'} from the old sheet. They are not shown here.`);
+  const go = el('button', 'btn', 'Move to the canvas'); go.type = 'button';
+  go.addEventListener('click', attemptsToCanvas);
+  bar.append(t, go);
 }
-function splitAt(L) {
-  const own = brOf(L), rest = ownLines(own).filter(x => x.pos > L.pos);
-  if (!rest.length) { flash('Nothing below this line to set aside yet.'); return; }
-  const b = {id: newId(), name: 'Attempt ' + ([...branches.values()].filter(x => x.from === L.id).length + 1), from: L.id, state: 'open'};
-  branches.set(b.id, b); saveBranch(b);
-  for (const x of rest) { x.br = b.id; touch(x, true); }
-  setCur(own);
-  const N = addLine(L.id, {tex: '', by: 'you', br: own || null});
-  refreshPath(); activate(N.id, true);
-  flash('The lines below were kept as "' + b.name + '". Switch to them with the chips under this line.');
-}
-// Swap an attempt with the lines it was set aside from, so it becomes the continuation of its parent.
-function promote(id) {
-  const b = branches.get(id), fork = b && lines.get(b.from); if (!fork) return;
-  const par = brOf(fork), mine = ownLines(id), theirs = ownLines(par).filter(x => x.pos > fork.pos);
-  for (const x of mine) { x.br = par || null; touch(x, true); }
-  for (const x of theirs) { x.br = id; touch(x, true); }
-  if (theirs.length) { b.name = 'Replaced ' + (par ? branches.get(par).name : 'main line'); b.state = 'open'; saveBranch(b); }
-  else dropBranch(id);
-  barKey = ''; setCur(par);
-}
-function deleteAttempt(id) {
-  const gone = new Set([id]);
-  for (let grew = true; grew;) { grew = false; for (const b of branches.values()) if (!gone.has(b.id) && gone.has(brOf(lines.get(b.from) || {}))) { gone.add(b.id); grew = true; } }
-  const par = parentOf(id), doomed = [...lines.values()].filter(L => gone.has(brOf(L)));
-  for (const x of gone) dropBranch(x);
-  for (const L of doomed) removeLine(L.id, true);
-  setCur(par);
+// Each attempt becomes a column of typed blocks to the right of the canvas's work: a title, then its lines.
+function attemptsToCanvas() {
+  let x = 0, y0 = 0;
+  for (const it of scr.values()) { const b = scBox(it); x = Math.max(x, b.x1); y0 = Math.min(y0, b.y0); }
+  x += 160;
+  const all = [...branches.values()], made = [];
+  for (const b of all) {
+    const ls = [...lines.values()].filter(L => L.br === b.id).sort((a, c) => a.pos - c.pos);
+    const from = lines.get(b.from), k = from ? curPath().indexOf(from) + 1 : 0;
+    const head = `\\textbf{${b.name.replace(/[\\{}$%&#_^~]/g, '')}}` + ({dead: ' (dead end)', good: ' (works)'}[b.state] || '') + (k ? ` from line (${k})` : '');
+    let y = y0;
+    for (const tex of [head, ...ls.map(L => L.tex).filter(t => t.trim())]) {
+      made.push({id: scId(), t: 'tex', x, y, tex: tex.slice(0, 4000), by: 'you', via: ''}); y += 56;
+    }
+    x += 520;
+    for (const L of ls) removeLine(L.id, true);
+  }
+  for (const it of made) { scr.set(it.id, it); saveSc(it); }
+  for (const b of all) dropBranch(b.id);
+  setCur(''); $('#bbar').replaceChildren(); renderBranchBar();
+  notice('The attempts are on the Scratch canvas, to the right of the other work.');
 }
 
 /* ---------- saving ---------- */
@@ -879,7 +918,7 @@ function writeFailed(e) {
 }
 // The whole sheet is saved at once: to the project's sheet.json when served by server.js, else to this
 // browser. Ids are stored too, so flowchart links survive a reload.
-const sheetData = () => ordered().map(L => Object.assign({id: L.id}, toDoc(L))).concat([...branches.values()].map(b => Object.assign({id: b.id}, branchDoc(b))));
+const sheetData = () => ordered().map(L => Object.assign({id: L.id}, toDoc(L))).concat([...branches.values()].map(b => Object.assign({id: b.id}, branchDoc(b))), [...objs.values()].map(o => Object.assign({id: o.id}, objDoc(o))), [...scr.values()].map(it => Object.assign({id: it.id}, scDoc(it))));
 function saveLocal() {
   if (project) { if (!readOnly) queueProjectSave(); return; }
   try { localStorage.setItem(LS_LINES, JSON.stringify(sheetData())); } catch (e) {}
@@ -889,11 +928,17 @@ const savedId = (d, i) => typeof d.id === 'string' && /^[\w-]{1,64}$/.test(d.id)
 function mergeSaved(saved) {
   if (mode !== 'local' || !Array.isArray(saved)) return;
   const seen = new Set();
-  branches.clear();
+  branches.clear(); objs.clear();
   for (const d of saved) if (d && d.kind === 'branch' && typeof d.id === 'string') branches.set(d.id, cleanBranch(d));
-  for (const d of saved) if (d && d.kind !== 'branch' && typeof d.id === 'string') { seen.add(d.id); applyRemote(d.id, clean(d)); }
+  for (const d of saved) if (d && d.kind === 'obj' && typeof d.id === 'string') objs.set(d.id, cleanObj(d));
+  // Scratch items being edited or moved here stay as they are.
+  const scKeep = new Set([...scr.keys()].filter(id => scBusyIds().has(id)));
+  for (const id of [...scr.keys()]) if (!scKeep.has(id)) scr.delete(id);
+  for (const d of saved) if (d && d.kind === 'sc' && typeof d.id === 'string' && !scKeep.has(d.id)) { const it = cleanSc(d); if (it) scr.set(d.id, it); }
+  scQueue();
+  for (const d of saved) if (d && !d.kind && typeof d.id === 'string') { seen.add(d.id); applyRemote(d.id, clean(d)); }
   for (const id of [...lines.keys()]) if (!seen.has(id) && !lines.get(id).dirty) detach(id);
-  pathQueue();
+  pathQueue(); srcQueue();
 }
 window.addEventListener('storage', e => {
   if (project || e.key !== LS_LINES) return;
@@ -931,15 +976,15 @@ function setSync() {
   syncEl.textContent = t;
 }
 function notice(t) { noticeEl.textContent = t; noticeEl.hidden = !t; }
-function flash(t, bad) { flashEl.textContent = t; flashEl.classList.toggle('bad', !!bad); }
 
 /* ---------- storage: shared database, or this browser ---------- */
 function show() {
   if (shown) return;
   shown = true; refreshEmpty(); setSync();
-  try { cur = localStorage.getItem(LS_BRANCH()) || ''; } catch (e) {}
-  refreshPath();
-  if (!activeId) { const arr = curPath(); if (arr.length) activate(arr[arr.length - 1].id, false); }
+  cur = '';
+  // Blank lines were the old sheet's empty input rows; a read-only sheet has no use for them.
+  if (!readOnly) for (const L of curPath()) if (!L.tex.trim() && !L.src && ![...branches.values()].some(b => b.from === L.id)) removeLine(L.id);
+  refreshPath(); srcQueue();
 }
 const browserSheet = () => { try { const v = JSON.parse(localStorage.getItem(LS_LINES) || 'null'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 function startLocal(saved) {
@@ -947,9 +992,10 @@ function startLocal(saved) {
   // Example lines from older versions are dropped; a new sheet starts with one blank line.
   const all = Array.isArray(saved) ? saved : [];
   for (const d of all) if (d && d.kind === 'branch' && typeof d.id === 'string') branches.set(d.id, cleanBranch(d));
-  const src = all.filter(d => d && d.kind !== 'branch' && !d.ex);
+  for (const d of all) if (d && d.kind === 'obj' && typeof d.id === 'string') objs.set(d.id, cleanObj(d));
+  for (const d of all) if (d && d.kind === 'sc' && typeof d.id === 'string') { const it = cleanSc(d); if (it) scr.set(d.id, it); }
+  const src = all.filter(d => d && !d.kind && !d.ex);
   src.slice(0, 500).forEach((d, i) => { const L = Object.assign({id: savedId(d, i), ver: 0, dirty: false}, clean(d)); lines.set(L.id, L); makeRow(L); });
-  if (!lines.size) addLine(null, {tex: '', by: 'you'});
   show();
 }
 function startDb(db) {
@@ -967,60 +1013,52 @@ function onSnap(snap) {
     if (goneIds.has(d.id)) continue;
     const data = d.data() || {};
     if (data.kind === 'branch') branches.set(d.id, cleanBranch(Object.assign({}, data, {id: d.id})));
-    else applyRemote(d.id, clean(data));
+    else if (data.kind === 'obj') objs.set(d.id, cleanObj(Object.assign({}, data, {id: d.id})));
+    else if (data.kind === 'sc') { if (!scBusyIds().has(d.id)) { const it = cleanSc(Object.assign({}, data, {id: d.id})); if (it) scr.set(d.id, it); } }
+    else if (!data.kind) applyRemote(d.id, clean(data));
     protectedNew.delete(d.id);
   }
   if (definitive) {
     for (const id of [...branches.keys()]) if (!seen.has(id) && !protectedNew.has(id)) branches.delete(id);
+    for (const id of [...objs.keys()]) if (!seen.has(id) && !protectedNew.has(id)) objs.delete(id);
+    for (const id of [...scr.keys()]) if (!seen.has(id) && !protectedNew.has(id)) scr.delete(id);
     for (const id of [...lines.keys()]) if (!seen.has(id) && !protectedNew.has(id)) detach(id);
     for (const id of [...goneIds]) if (!seen.has(id)) goneIds.delete(id);
   }
   if (definitive || snap.docs.length) show();
-  pathQueue(); setSync();
+  pathQueue(); setSync(); scQueue(); srcQueue();
 }
 function applyRemote(id, R) {
   let L = lines.get(id);
   if (!L) { L = Object.assign({id, ver: 0, dirty: false}, R); lines.set(id, L); makeRow(L); refreshEmpty(); return; }
   if (L.dirty) return;
   let changed = false;
-  if (R.tex !== L.tex && document.activeElement !== L.el.ta) { L.tex = R.tex; L.el.ta.value = R.tex; grow(L.el.ta); changed = true; }
-  for (const k of ['by', 'via', 'note', 'ex']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
-  for (const k of ['ck', 'rev', 'g', 'dep', 'br']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
-  if (R.pos !== L.pos) { L.pos = R.pos; changed = true; if (!L.el.row.contains(document.activeElement)) placeRow(L); }
+  if (R.tex !== L.tex) { L.tex = R.tex; changed = true; }
+  for (const k of ['by', 'via', 'note', 'ex', 'ob']) if (L[k] !== R[k]) { L[k] = R[k]; changed = true; }
+  for (const k of ['ck', 'rev', 'g', 'dep', 'br', 'ink', 'src']) if (JSON.stringify(L[k]) !== JSON.stringify(R[k])) { L[k] = R[k]; changed = true; }
+  if (R.pos !== L.pos) { L.pos = R.pos; changed = true; placeRow(L); }
   if (changed) pathQueue();
   if (changed) paint(L);
 }
 
 /* ---------- Claude ---------- */
-const TASKS = {
-  next: k => `Write the next line of the derivation, the one that goes directly under line (${k}). Take the single most natural step the person would write next.`,
-  custom: (k, instr) => (k ? `Apply this instruction to line (${k}) and write the resulting line: ` : 'Write one line for this request: ') + instr,
-};
 const AB_RULES = `A and B let the page test the step with numbers. Both are in math.js syntax: explicit * for every product, ^ for powers, sqrt() exp() log() (natural log) sin() cos() tan() abs(), n! for factorial, the constants pi and e, and variables as plain names (alpha, not \\alpha). They must be equal for all values of the variables if the step is right. If the step cannot be put this way (sums, integrals, limits, derivatives, inequalities, solving an equation, a logical step), write a single hyphen for A and for B.`;
-function buildPrompt(act, anchor, instr) {
-  const arr = curPath();
-  const k = anchor ? arr.indexOf(anchor) + 1 : 0;
-  const lo = Math.max(0, k - 40), hi = Math.min(arr.length, k + 8);
+function sheetText(arr, lo, hi) {
   const num = id => arr.findIndex(x => x.id === id) + 1;
   const from = x => x.dep && x.dep.length ? '; follows from ' + x.dep.map(num).filter(n => n > 0).map(n => `(${n})`).join(', ') : '';
-  const body = arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}${from(x)}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
-  const asides = [];
-  for (const x of arr.slice(0, k || arr.length)) for (const b of branches.values()) {
-    if (b.from !== x.id || asides.length >= 4) continue;
-    const ls = [...lines.values()].filter(y => brOf(y) === b.id && y.tex.trim()).sort((a, c) => a.pos - c.pos).slice(0, 8);
-    if (ls.length) asides.push(`Attempt "${b.name}" from line (${arr.indexOf(x) + 1}), ${{open: 'unfinished', dead: 'marked as a dead end', good: 'marked as working'}[b.state]}:\n` + ls.map(y => '  ' + y.tex.replace(/\s+/g, ' ').slice(0, 300)).join('\n'));
-  }
-  const aside = asides.length ? `OTHER ATTEMPTS\nThe person set these aside while working; they are for reference only and are not part of the sheet above.\n${asides.join('\n')}\n\n` : '';
-  const head = `You are a careful mathematician working with someone on a shared scratch sheet. Each line of the sheet is LaTeX source as in a document body: text by default, math inside $...$, $$...$$, \\[...\\] or an equation environment. Lines tagged [person] were written by them, lines tagged [claude] by you earlier.\n\nSHEET\n${body || '(empty)'}\n\n${aside}`;
-  if (act === 'verify') return head + `TASK\nCheck line (${k}). Decide whether it is correct given the lines above it: does it follow from the line before, or, if it stands alone, is it a true identity? Work it through term by term before you answer.\n\nRULES\n- NOTE is at most 20 plain words. If the line is wrong, say exactly where: which term, sign or coefficient. No LaTeX.\n- LATEX is the corrected line (${k}) in the sheet's format (text, with math inside $...$ or \\[...\\]) on one line, or a single hyphen if nothing needs correcting.\n- ${AB_RULES} Here A is the expression line (${k}) started from (the previous line's expression, or the left side of an identity) and B is the expression exactly as line (${k}) states it, mistakes included.\n\nReply in exactly this form and nothing else:\nVERDICT: follows or wrong or unsure\nNOTE: ...\nLATEX: ...\nA: ...\nB: ...`;
-  return head + `TASK\n${TASKS[act](k, instr)}\n\nRULES\n- One step only: a single line that could be written directly under line (${k || 1}). Do not jump to a final answer unless the task asks for it.\n- Be exact. Keep every term, sign, coefficient and index. Do the algebra carefully before you answer.\n- Match the person's notation and variable names. If the line above is a chain like "A = B", continue it with "= C".\n- LATEX is the new line in the sheet's format: text, with math inside $...$ or \\[...\\]. A line that is only an equation or expression is written as \\[ ... \\]. Keep it on one line, with no numbered environments.\n- NOTE is at most 12 plain words naming what was done, such as "binomial theorem" or "integration by parts with u = x". No LaTeX.\n- ${AB_RULES} Here A is the expression you started from and B is the expression you turned it into.\n\nReply in exactly this form and nothing else:\nLATEX: ...\nNOTE: ...\nA: ...\nB: ...`;
+  return arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}${from(x)}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
 }
+const SHEET_INTRO = `Each line of the sheet is LaTeX source as in a document body: text by default, math inside $...$, $$...$$, \\[...\\] or an equation environment.`;
 // A reply that is bare math with no delimiters would otherwise render as text.
 const HAS_MATH = /\$|\\\[|\\\(|\\begin\{/;
 function asLine(s) { s = s.trim(); return s && !HAS_MATH.test(s) && /[\\^_=+]/.test(s) ? '\\[ ' + s + ' \\]' : s; }
 function parseReply(text) {
   const out = {}; let cur = null;
   for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
+    // Object table updates: NEW/SET/DROP/AT lines, fields separated by ";;" (LaTeX uses | for absolute values).
+    const op = raw.match(/^\s*[-*]?\s*\**(NEW|SET|DROP|AT)\**\s*:\s*(.*)$/i);
+    if (op) { (out.ops = out.ops || []).push({k: op[1].toUpperCase(), f: op[2].split(/\s*;;\s*/)}); cur = null; continue; }
+    if (/^\s*\**NONE\**\.?\s*$/i.test(raw)) { out.none = true; cur = null; continue; }
     // Ollama with tools offered can drop the "X:" of "LATEX:" (seen with qwen2.5), so "LATE" before math counts too.
     const m = raw.match(/^\s*\**(LATEX|NOTE|VERDICT|A|B)\**\s*:\s*(.*)$/i) || raw.match(/^\s*\**(LATE)(?:X)?\**\s*:?\s*((?:\\\[|\$|\\\(|\\begin).*)$/i);
     if (m) { cur = m[1].toUpperCase() === 'LATE' ? 'LATEX' : m[1].toUpperCase(); out[cur] = m[2].trim(); }
@@ -1048,7 +1086,7 @@ const codeErr = (code, msg) => Object.assign(new Error(msg || code), {code});
 async function localSample(prompt, o = {}) {
   let res;
   try {
-    res = await fetch('/api/sample', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt, tier: o.modelTier, project, backend: backend.kind === 'claude' ? undefined : backend}), signal: o.signal});
+    res = await fetch('/api/sample', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({prompt, tier: o.modelTier, project, images: o.images, backend: backend.kind === 'claude' ? undefined : backend}), signal: o.signal});
   } catch (e) { throw codeErr(o.signal && o.signal.aborted ? 'cancelled' : 'network'); }
   if (!res.ok || !res.body) throw codeErr('network');
   const reader = res.body.getReader(), dec = new TextDecoder();
@@ -1072,64 +1110,8 @@ async function localSample(prompt, o = {}) {
   throw codeErr('network');
 }
 
-async function runAct(act, instr) {
-  if (busy) return;
-  if (!sample) { flash(sampleState === 'wait' ? 'Still connecting to Claude. Try again in a moment.' : 'Claude steps are not available in this view.'); return; }
-  const L = lines.get(activeId); if (!L) return;
-  const arr = curPath(), i = arr.indexOf(L);
-  let anchor = null;
-  for (let j = i; j >= 0; j--) if (arr[j].tex.trim()) { anchor = arr[j]; break; }
-  if (!anchor && act !== 'custom') { flash('Write a line first, then ask.'); return; }
-  const fillBlank = !L.tex.trim() && act !== 'verify';
-  const prompt = buildPrompt(act, anchor, instr || '');
-  const ctl = new AbortController();
-  busy = ctl; flash(''); updateToolbar();
-  const pend = el('li', 'row claude pending');
-  const pTag = el('div', 'tag', viaName() || 'Claude'), pMath = el('div', 'math'), pWork = el('div', 'working');
-  const stop = el('button', 'btn', 'Stop'); stop.type = 'button'; stop.addEventListener('click', () => ctl.abort());
-  const pStatus = el('span', '', act === 'verify' ? 'Checking the line…' : 'Working out the step…');
-  pWork.append(el('span', 'dot'), pStatus, stop);
-  pend.append(pTag, pMath, pWork);
-  sheet.insertBefore(pend, (fillBlank ? L : anchor || L).el.row.nextSibling);
-  try {
-    const res = await sample(prompt, {
-      signal: ctl.signal, modelTier: tier, cache: false,
-      ...(sample === localSample ? {onStatus: t => { pStatus.textContent = t; }} : {}),
-      onText: ({text}) => { const p = parseReply(text); if (act !== 'verify' && p.LATEX) renderTex(pMath, p.LATEX, null); },
-    });
-    const r = parseReply(res.text);
-    if (act === 'verify') {
-      const v = /wrong/i.test(r.VERDICT || '') ? 'wrong' : /follow/i.test(r.VERDICT || '') ? 'follows' : 'unsure';
-      anchor.rev = clean({rev: {v, note: r.NOTE || '', fix: v === 'wrong' ? (r.LATEX || '') : '', a: r.A || '', b: r.B || '', f: anchor.tex}}).rev;
-      touch(anchor, true); paint(anchor); activate(anchor.id, false);
-    } else {
-      if (!r.LATEX) { flash('Claude\'s reply had no line in it. Try again.', true); return; }
-      const data = {tex: r.LATEX.slice(0, 4000), by: 'claude', via: viaName(), note: (r.NOTE || '').slice(0, 240), ck: r.A && r.B ? {a: r.A.slice(0, 600), b: r.B.slice(0, 600), f: r.LATEX.slice(0, 4000)} : null, rev: null};
-      let T;
-      if (fillBlank && lines.has(L.id) && !L.tex.trim()) { T = Object.assign(L, data); L.el.ta.value = L.tex; touch(L, true); paint(L); grow(L.el.ta); }
-      else T = addLine((anchor || L).id, data);
-      activate(T.id, false);
-      const num = T.ck ? numericCheck(T.ck.a, T.ck.b) : null;
-      if (num && num.s === 'fail') flash('The numeric check failed on this step. Treat it as suspect, or ask again.', true);
-    }
-    $('#ask').value = '';
-    if (res.truncated) flash('Claude\'s reply was cut short. Ask for a smaller step.', true);
-  } catch (e) {
-    const code = e && e.code;
-    if (code === 'cancelled') { /* stopped by the person */ }
-    else if (OFF.has(code)) { sample = null; sampleState = 'off'; flash('Claude steps are not available in this view.'); }
-    else if (code === 'rate_limited' && e.reason === 'usage_limit') flash('You have reached your Claude usage limit for now.', true);
-    else if (code === 'backend_error') flash('The model server said: ' + (e.message || 'an error'), true);
-    else flash(COPY[code] || 'The connection to Claude dropped. Try again.', true);
-  } finally {
-    busy = null; pend.remove(); updateToolbar();
-  }
-}
-function updateToolbar() {
-  const on = !!sample && !busy;
-  $('#askgo').disabled = !on;
-  if (!flashEl.textContent && sampleState === 'off') flash('Claude steps work when this page is open in Claude, or served on this computer by node server.js.');
-}
+// Claude became unavailable (or available): the object table's buttons follow.
+function updateToolbar() { objQueue(); }
 
 /* ---------- controls ---------- */
 function setTier(t) {
@@ -1139,14 +1121,6 @@ function setTier(t) {
   try { localStorage.setItem(LS_TIER, tier); } catch (e) {}
 }
 function bind() {
-  $('#askform').addEventListener('submit', e => { e.preventDefault(); const v = $('#ask').value.trim(); if (!v) { flash('Say what Claude should do with this line.'); return; } runAct('custom', v.slice(0, 500)); });
-  $('#del').addEventListener('click', () => {
-    const L = lines.get(activeId); if (!L) return;
-    const arr = curPath(), i = arr.indexOf(L), to = arr[i - 1] || arr[i + 1];
-    if (removeLine(L.id) && to) activate(to.id, false);
-  });
-  $('#split').addEventListener('click', () => { const L = lines.get(activeId); if (L) splitAt(L); });
-  $('#add').addEventListener('click', () => { const arr = curPath(); const N = addLine(arr.length ? arr[arr.length - 1].id : null, {tex: '', by: 'you'}); activate(N.id, true); });
   $('#tier-quick').addEventListener('click', () => setTier('quick'));
   $('#tier-default').addEventListener('click', () => setTier('default'));
   const copyBtn = $('#copy');
@@ -1157,8 +1131,9 @@ function bind() {
   });
   const clearBtn = $('#clear'); let armed = 0;
   clearBtn.addEventListener('click', () => {
-    if (!armed) { clearBtn.textContent = 'Delete every line?'; armed = setTimeout(() => { armed = 0; clearBtn.textContent = 'Clear'; }, 4000); return; }
-    clearTimeout(armed); armed = 0; clearBtn.textContent = 'Clear';
+    if (!armed) { clearBtn.textContent = 'Remove every line?'; armed = setTimeout(() => { armed = 0; clearBtn.textContent = 'Clear sheet'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; clearBtn.textContent = 'Clear sheet';
+    for (const id of [...objs.keys()]) dropObj(id);
     for (const id of [...branches.keys()]) dropBranch(id);
     for (const id of [...lines.keys()]) removeLine(id, true);
     setCur('');
@@ -1225,74 +1200,1092 @@ function bindCtx() {
   window.addEventListener('focus', () => { if (!ctxEl.hidden) loadCtx(); });
 }
 
-/* ---------- flowchart ---------- */
-// Each non-empty line is a box. A line follows from the lines in its dep list, or from the line above
-// it when it has none; dragging a box stores its place in g. Boxes without a place go under what they
-// follow from (or at the top, if nothing), moved right until they overlap nothing.
+/* ---------- ink ---------- */
+// Strokes are [x, y, p, x, y, p, …] in CSS (or world) pixels, pressure p from 1 to 9.
+function cleanInk(v) {
+  if (!Array.isArray(v)) return null;
+  const out = []; let total = 0;
+  for (const s of v.slice(0, 600)) {
+    if (!Array.isArray(s)) continue;
+    const nums = s.slice(0, 9000).map(x => Math.round(+x) || 0);
+    nums.length -= nums.length % 3;
+    if (nums.length < 3) continue;
+    if ((total += nums.length) > 90000) break;
+    out.push(nums);
+  }
+  return out.length ? out : null;
+}
+// Pen pressure as 1–9 (a mouse reports 0.5 while pressed).
+const penP = e => Math.max(1, Math.min(9, Math.round((e.pressure || 0.5) * 9)));
+let inkBoost = 1;   // thicker strokes in a scaled-down picture, so handwriting stays legible
+// One segment of a stroke, its width from the pressure at both ends.
+function inkSeg(ctx, s, i) {
+  ctx.lineWidth = inkBoost * 2.6 * (0.35 + 0.65 * (s[i - 1] + s[i + 2]) / 18);
+  ctx.beginPath(); ctx.moveTo(s[i - 3], s[i - 2]); ctx.lineTo(s[i], s[i + 1]); ctx.stroke();
+}
+function inkStrokeOn(ctx, s) {
+  if (s.length === 3) { ctx.beginPath(); ctx.arc(s[0], s[1], 1.6, 0, 7); ctx.fill(); return; }
+  for (let i = 3; i < s.length; i += 3) inkSeg(ctx, s, i);
+}
+
+/* ---------- objects ---------- */
+// The proof's objects: what is given, what is to be shown, what it defines and chooses (epsilon, delta, N),
+// the claims it proves on the way and the theorems it invokes. Each keeps a history of {line, def}: the
+// line that introduced it, then each line that changed it, so a tightened bound stays one object. On an
+// attempt only the entries from lines on its path count (objViews), so attempts keep their own versions.
+// Claude keeps the table: a step it writes carries its updates (NEW/SET/DROP lines after B), and a line the
+// lines that arrive on the sheet are read in one request (objWait → pumpObj, on the fast model).
+const ROLES = ['given', 'goal', 'def', 'choice', 'theorem', 'claim'];
+const ROLE_NAME = {given: 'Given', goal: 'Goal', def: 'Defined', choice: 'Chosen', theorem: 'Theorem', claim: 'Claim'};
+const ROLE_GROUP = {given: 'Given', goal: 'To show', def: 'Defined', choice: 'Chosen', theorem: 'Theorems used', claim: 'Proved along the way'};
+const ROLE_ALIAS = {hypothesis: 'given', assumption: 'given', given: 'given', goal: 'goal', target: 'goal', toshow: 'goal', def: 'def', defined: 'def', definition: 'def', choice: 'choice', chosen: 'choice', constant: 'choice', theorem: 'theorem', lemma: 'theorem', result: 'theorem', claim: 'claim', bound: 'claim', estimate: 'claim', fact: 'claim'};
+const roleOf = s => ROLE_ALIAS[String(s || '').toLowerCase().replace(/[^a-z]/g, '')] || 'claim';
+const LS_OBJ = 'proofpad.objects';
+function cleanObj(d) {
+  const hist = (Array.isArray(d.hist) ? d.hist : []).filter(h => h && typeof h === 'object').slice(-24)
+    .map(h => ({line: str(h.line, 64) || null, def: str(h.def, 2000), why: str(h.why, 200)}));
+  const uses = (Array.isArray(d.uses) ? d.uses : []).filter(u => u && typeof u.o === 'string').slice(0, 24)
+    .map(u => ({o: str(u.o, 64), at: str(u.at, 64) || null}));
+  const g = d.g && typeof d.g === 'object' && Number.isFinite(+d.g.x) && Number.isFinite(+d.g.y) ? {x: Math.round(+d.g.x), y: Math.round(+d.g.y)} : null;
+  return {id: d.id, n: Number.isFinite(+d.n) ? Math.max(1, Math.round(+d.n)) : 1, role: ROLES.includes(d.role) ? d.role : 'claim', sym: str(d.sym, 200), hist, uses, by: d.by === 'you' ? 'you' : 'claude', g};
+}
+const objDoc = o => Object.assign({kind: 'obj', pos: -1, n: o.n, role: o.role, sym: o.sym, hist: o.hist, uses: o.uses, by: o.by}, o.g ? {g: o.g} : {});
+const objId = () => 'o' + newId().slice(1);
+const nextN = () => Math.max(0, ...[...objs.values()].map(o => o.n)) + 1;
+function saveObj(o) {
+  if (!objs.has(o.id)) return;
+  delete o.fresh;
+  if (mode === 'db' && !readOnly) { protectedNew.add(o.id); const body = objDoc(o); enqueue(o.id, () => col.doc(o.id).set(body)).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+  objQueue();
+}
+function dropObj(id) {
+  if (!objs.delete(id)) return;
+  for (const o of objs.values()) if (o.uses.some(u => u.o === id)) { o.uses = o.uses.filter(u => u.o !== id); saveObj(o); }
+  if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+  objQueue();
+}
+// A deleted line takes back what it did: its history entries and links go, and an object only it made goes.
+function forgetLine(id) {
+  for (const o of [...objs.values()]) {
+    if (!objs.has(o.id)) continue;
+    const hist = o.hist.filter(h => h.line !== id), uses = o.uses.filter(u => u.at !== id);
+    if (hist.length === o.hist.length && uses.length === o.uses.length) continue;
+    if (!hist.length) { dropObj(o.id); continue; }
+    o.hist = hist; o.uses = uses; saveObj(o);
+  }
+}
+// Does `from` rest, through its links, on `to`? Then a link making `to` rest on `from` would be a loop.
+function objReaches(from, to) {
+  const seen = new Set(), stack = [from];
+  while (stack.length) {
+    const id = stack.pop(); if (id === to) return true;
+    if (seen.has(id)) continue; seen.add(id);
+    const o = objs.get(id); if (o) stack.push(...o.uses.map(u => u.o));
+  }
+  return false;
+}
+// The objects as the attempt being viewed sees them: history entries from its lines, in line order.
+function objViews(path) {
+  const p = path || curPath(), idx = new Map(p.map((L, i) => [L.id, i])), views = new Map();
+  const at = h => h.line ? idx.get(h.line) : -1;
+  for (const o of [...objs.values()].sort((a, b) => a.n - b.n)) {
+    const hist = o.hist.filter(h => !h.line || idx.has(h.line)).sort((a, b) => at(a) - at(b));
+    if (hist.length) views.set(o.id, {o, hist, cur: hist[hist.length - 1], uses: []});
+  }
+  for (const v of views.values()) v.uses = v.o.uses.filter(u => views.has(u.o) && (!u.at || idx.has(u.at)));
+  return {views, idx, path: p};
+}
+const lineNo = (idx, id) => id && idx.has(id) ? idx.get(id) + 1 : 0;
+
+/* objects: what Claude is told, and what it answers */
+function objTable(V) {
+  const {views, idx} = V || objViews();
+  return [...views.values()].slice(0, 80).map(v => {
+    const o = v.o, first = lineNo(idx, v.hist[0].line), ch = v.hist.slice(1).map(h => lineNo(idx, h.line)).filter(Boolean);
+    const src = [first && `from (${first})`, ch.length && 'changed at ' + ch.map(k => `(${k})`).join(', ')].filter(Boolean).join(', ');
+    const uses = v.uses.map(u => 'O' + objs.get(u.o).n);
+    return `O${o.n} [${o.role}] ${o.sym || '-'}: ${v.cur.def.replace(/\s+/g, ' ').slice(0, 400)}${src ? ` (${src})` : ''}${uses.length ? `; uses ${uses.join(', ')}` : ''}`;
+  }).join('\n');
+}
+const OBJ_FORMS = 'NEW: O<n> ;; role ;; symbol ;; statement ;; uses O<a>, O<b> ;; why\nSET: O<n> ;; statement ;; uses O<a> ;; why\nDROP: O<n>';
+const objRules = () => `- Objects are what the proof names and comes back to. Roles: given (the objects and hypotheses it starts from), goal (what is to be shown), def (something defined along the way), choice (something the proof chooses: epsilon, delta, N, a partition, a subsequence), claim (a fact proved along the way, such as a bound or an inequality), theorem (a theorem or nontrivial known result the proof invokes). Routine algebra adds no object.
+- NEW adds an object. Number new objects from O${nextN()} up. symbol is the object's name, not a statement: LaTeX math with no dollar signs (\\delta, f, x_n, N_1), or a short plain name for a theorem or claim ("Triangle inequality", "key bound"), or a hyphen for a hypothesis or goal with no name of its own. statement is one line in the sheet's format, text with math inside $...$; for a theorem, its statement as it is used here. why is at most 8 plain words, or a hyphen.
+- SET records that the line changes an object already in the table: a tighter bound, a new choice of delta, epsilon replaced by epsilon/2. Give the full new statement. Never add a second object for one already in the table.
+- uses lists the objects it is built from or depends on. A claim obtained by applying a theorem uses the theorem and the objects it was applied to. Write a hyphen for none.
+- DROP removes an object only when the line withdraws it.
+- Fields are separated by ;; exactly as shown, one update per line.`;
+function buildObjPrompt(targets, p) {
+  const V = objViews(p), ks = targets.map(L => p.indexOf(L) + 1);
+  const hi = Math.min(p.length, Math.max(...ks) + 3), lo = Math.max(0, Math.min(...ks) - 40);
+  const table = objTable(V), which = ks.length === 1 ? `line (${ks[0]})` : 'lines ' + ks.map(k => `(${k})`).join(', ');
+  return `You keep the table of objects for a proof that someone is working out on a scratch sheet. ${SHEET_INTRO}\n\nSHEET\n${sheetText(p, lo, hi) || '(empty)'}\n\nOBJECTS\n${table || '(none yet)'}\n\nTASK\nUpdate the table for ${which}.${table ? '' : ' The first lines usually state the problem: take the givens and the goal from them.'} If an object's history already names one of these lines, that line has been edited since: correct the object with SET or DROP rather than adding another. Record only what ${which} ${ks.length === 1 ? 'does' : 'do'}.\n\nRULES\n${objRules()}\n- Before the updates for each line, write AT: (k) naming that line.\n\nReply with only lines of these forms, or the single word NONE if nothing changes:\nAT: (k)\n${OBJ_FORMS}`;
+}
+const dash = s => { s = String(s == null ? '' : s).trim(); return /^(-|–|—|none|n\/a)$/i.test(s) ? '' : s; };
+const bareSym = s => dash(s).replace(/^\$+|\$+$/g, '').replace(/^\\\(|\\\)$/g, '').trim().slice(0, 200);
+// Apply a reply's NEW/SET/DROP lines. Changes are credited to lineId, or to the line an AT: (k) names.
+function applyOps(ops, lineId, path) {
+  const keyed = new Map([...objs.values()].map(o => ['O' + o.n, o]));
+  const keyOf = s => String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const changed = new Set(), links = [];
+  let at = lineId, n = nextN() - 1;
+  const record = (o, stmt, why) => {
+    stmt = asLine(dash(stmt)).slice(0, 2000); why = dash(why).slice(0, 200);
+    if (!stmt) return;
+    const h = o.hist.find(x => x.line === at);
+    if (h) { h.def = stmt; h.why = why || h.why; } else o.hist.push({line: at, def: stmt, why});
+    if (o.hist.length > 24) o.hist.splice(1, o.hist.length - 24);
+    changed.add(o);
+  };
+  for (const op of ops) {
+    const f = op.f, key = keyOf(f[0]);
+    if (op.k === 'AT') { const m = String(f[0]).match(/\d+/), L = m && path[+m[0] - 1]; if (L) at = L.id; continue; }
+    let o = keyed.get(key);
+    if (op.k === 'DROP') { if (o) { dropObj(o.id); keyed.delete(key); changed.delete(o); } continue; }
+    if (op.k === 'NEW') {
+      const role = roleOf(f[1]), sym = bareSym(f[2]);
+      // NEW under a number already taken, for another symbol, is a new object that guessed its number.
+      if (o && sym && o.sym && o.sym !== sym) o = null;
+      if (!o && role === 'theorem' && sym) o = [...objs.values()].find(x => x.role === 'theorem' && x.sym.toLowerCase() === sym.toLowerCase()) || null;
+      if (o && o.role === 'theorem' && role === 'theorem') { keyed.set(key, o); continue; }   // the theorem is already in the table
+      if (!o) { o = {id: objId(), n: ++n, role, sym, hist: [], uses: [], by: 'claude', g: null}; objs.set(o.id, o); }
+      keyed.set(key, o);
+      record(o, f[3], f[5]);
+      if (!o.hist.length) { objs.delete(o.id); keyed.delete(key); continue; }
+      links.push([o, f[4], at]);
+    } else if (o) { record(o, f[1], f[3]); links.push([o, f[2], at]); }
+  }
+  for (const [o, s, where] of links) {
+    if (!objs.has(o.id)) continue;
+    for (const k of String(s || '').match(/\bO\d+\b/gi) || []) {
+      const t = keyed.get(keyOf(k));
+      if (!t || t === o || !objs.has(t.id) || o.uses.length >= 24 || o.uses.some(u => u.o === t.id) || objReaches(t.id, o.id)) continue;
+      o.uses.push({o: t.id, at: where}); changed.add(o);
+    }
+  }
+  for (const o of changed) saveObj(o);
+  return changed.size;
+}
+
+/* objects: reading the person's lines */
+let objBusy = null, objIdle = Promise.resolve(), objRaf = 0;
+const objTimers = new Map(), objWait = new Set();
+function objStatus(t, bad) {
+  for (const e of document.querySelectorAll('.objstat')) {
+    e.replaceChildren(); e.hidden = !t; e.classList.toggle('bad', !!bad);
+    if (t) e.append(el('span', 'dot'), el('span', '', t));
+  }
+}
+async function pumpObj() {
+  if (objBusy || !objWait.size || !sample) return;
+  const p = curPath(), ids = new Set(objWait); objWait.clear();
+  for (const L of p) if (ids.has(L.id) && !L.tex.trim() && L.ob) { forgetLine(L.id); L.ob = ''; touch(L, true); }
+  const targets = p.filter(L => ids.has(L.id) && L.tex.trim() && L.ob !== L.tex && !L.el.err.textContent);
+  for (const L of targets.splice(60)) objWait.add(L.id);
+  if (!targets.length) { objQueue(); return; }
+  const texts = targets.map(L => L.tex), ctl = new AbortController();
+  let done; objBusy = ctl; objIdle = new Promise(r => { done = r; });
+  objStatus('Reading ' + (targets.length > 3 ? targets.length + ' lines' : targets.map(L => `(${p.indexOf(L) + 1})`).join(', ')) + ' into the objects…');
+  objQueue();
+  try {
+    const res = await sample(buildObjPrompt(targets, p), {signal: ctl.signal, modelTier: 'quick', cache: false});
+    const r = parseReply(res.text);
+    targets.forEach((L, i) => { if (lines.has(L.id) && L.tex === texts[i]) { L.ob = L.tex; touch(L, true); } });
+    if (r.ops) applyOps(r.ops, targets[targets.length - 1].id, p);
+    objStatus('');
+  } catch (e) {
+    const code = e && e.code;
+    if (OFF.has(code)) { sample = null; sampleState = 'off'; updateToolbar(); objStatus(''); }
+    else if (code === 'cancelled') objStatus('');
+    else objStatus('The objects could not be updated. ' + (code === 'backend_error' ? 'The model server said: ' + (e.message || 'an error') : COPY[code] || 'The connection dropped.') + ' Edit the line to try again.', true);
+  } finally { objBusy = null; done(); objQueue(); if (objWait.size) pumpObj(); }
+}
+// Clear what Claude found on this attempt's lines and read them all again.
+function rebuildObjs() {
+  const p = curPath(), on = new Set(p.map(L => L.id));
+  for (const o of [...objs.values()]) {
+    if (o.by === 'you' || !objs.has(o.id)) continue;
+    const hist = o.hist.filter(h => h.line && !on.has(h.line));
+    if (!hist.length) dropObj(o.id);
+    else { o.hist = hist; o.uses = o.uses.filter(u => u.at && !on.has(u.at)); saveObj(o); }
+  }
+  for (const L of p) if (L.tex.trim()) { L.ob = ''; objWait.add(L.id); }
+  pumpObj();
+}
+
+/* objects: the table beside the sheet */
+let objOpen = false, objHl = null;
+const histOpen = new Set();
+function objQueue() { if (!objRaf) objRaf = requestAnimationFrame(() => { objRaf = 0; renderObjs(); }); flowQueue(); }
+function setObjOpen(on) {
+  objOpen = !!on; $('#objs').hidden = !objOpen; document.body.classList.toggle('objopen', objOpen);
+  $('#objbtn').setAttribute('aria-expanded', String(objOpen));
+  placeViews();
+  try { localStorage.setItem(LS_OBJ, objOpen ? '1' : '0'); } catch (e) {}
+  renderObjs();
+}
+const flat = t => String(t).replace(/\$|\\[()[\]]|\s|\.$/g, '');
+function symInto(box, o, def) {
+  const s = o.sym; box.replaceChildren();
+  if (!s || (def != null && flat(def) === flat(s))) return;   // a symbol that only repeats the statement
+  // A name in words ("Triangle inequality") is text; anything else is read as math.
+  if (!s.includes('\\') && (o.role === 'theorem' || /[A-Za-z]{3,}\s+[A-Za-z]/.test(s))) { box.textContent = s; return; }
+  try { katex.render(s, box, {throwOnError: true, strict: 'ignore'}); } catch (e) { box.textContent = s; }
+}
+// (2) → (5) → (7): where the object came from and each line that changed it; each jumps to its line.
+function lineRefs(box, v, idx) {
+  const seen = new Set();
+  v.hist.forEach((h, i) => {
+    const k = lineNo(idx, h.line); if (!k || seen.has(k)) return;
+    if (seen.size) box.append('→');
+    seen.add(k);
+    const b = el('button', 'lref', `(${k})`); b.type = 'button';
+    b.title = (i ? 'Changed on line ' : 'Introduced on line ') + k + (h.why ? ': ' + h.why : '');
+    b.addEventListener('click', () => openInSheet(h.line));
+    box.append(b);
+  });
+}
+function histNode(v, idx) {
+  const box = el('div', 'ohist');
+  v.hist.forEach((h, i) => {
+    const d = el('div'), m = el('span'), k = lineNo(idx, h.line);
+    if (i === v.hist.length - 1) d.style.opacity = '1';
+    renderTex(m, h.def, null);
+    d.append(el('div', 'why', [k ? `(${k})` : 'By hand', h.why].filter(Boolean).join(' · ')), m);
+    box.append(d);
+  });
+  return box;
+}
+function objRow(v, idx) {
+  const o = v.o, row = el('div', 'orow r-' + o.role); row.dataset.id = o.id;
+  if (objHl === o.id) row.classList.add('hl');
+  const head = el('div', 'ohead'), sym = el('span', 'osym'), where = el('span', 'owhere');
+  symInto(sym, o, v.cur.def); lineRefs(where, v, idx);
+  head.append(el('span', 'okey', 'O' + o.n), sym, where);
+  const def = el('div', 'odef'); renderTex(def, v.cur.def, null);
+  row.append(head, def);
+  if (v.uses.length) row.append(el('div', 'ouses', 'Built from ' + v.uses.map(u => 'O' + objs.get(u.o).n).join(', ')));
+  if (v.hist.length > 1) {
+    const d = el('details'); d.open = histOpen.has(o.id);
+    d.append(el('summary', '', `Changed ${v.hist.length - 1}× — history`), histNode(v, idx));
+    d.addEventListener('toggle', () => { if (d.open) histOpen.add(o.id); else histOpen.delete(o.id); flowQueue(); });
+    row.append(d);
+  }
+  return row;
+}
+function renderObjs() {
+  if (!shown) return;
+  const {views, idx, path} = objViews();
+  const unread = path.filter(L => L.tex.trim() && L.ob !== L.tex && !objTimers.has(L.id) && !objWait.has(L.id)).length;
+  const rd = $('#objread');
+  rd.hidden = !unread || !sample || !!objBusy; rd.textContent = `Read ${unread} unread line${unread === 1 ? '' : 's'}`;
+  $('#objrebuild').hidden = !sample || !views.size || !!objBusy;
+  $('#objempty').hidden = views.size > 0;
+  if (!objOpen) return;
+  const list = $('#objlist');
+  list.replaceChildren();
+  for (const r of ROLES) {
+    const vs = [...views.values()].filter(v => v.o.role === r); if (!vs.length) continue;
+    list.append(el('h3', 'ogroup', ROLE_GROUP[r]));
+    for (const v of vs) list.append(objRow(v, idx));
+  }
+}
+// From the graph: show the object in the table and its latest line on the sheet.
+function openObj(id) {
+  const v = objViews().views.get(id); if (!v) return;
+  if (flowOn || scOn) history.pushState(null, '', location.pathname + location.search);
+  objHl = id;
+  if (v.cur.line && lines.has(v.cur.line)) openInSheet(v.cur.line);
+  else { if (location.hash) history.pushState(null, '', location.pathname + location.search); setView('sheet'); }
+  setObjOpen(true);
+  const row = $('#objlist').querySelector(`[data-id="${id}"]`); if (row) row.scrollIntoView({block: 'nearest'});
+  setTimeout(() => { if (objHl === id) { objHl = null; objQueue(); } }, 2500);
+}
+function bindObjs() {
+  $('#objbtn').addEventListener('click', () => {
+    if (leanOn) { history.pushState(null, '', location.pathname + location.search); setView('sheet'); setObjOpen(true); return; }
+    setObjOpen(!objOpen);
+  });
+  $('#objclose').addEventListener('click', () => setObjOpen(false));
+  $('#objread').addEventListener('click', () => { for (const L of curPath()) if (L.tex.trim() && L.ob !== L.tex) objWait.add(L.id); pumpObj(); });
+  const rb = $('#objrebuild'); let armed = 0;
+  rb.addEventListener('click', () => {
+    if (!armed) { rb.textContent = 'Clear and reread?'; armed = setTimeout(() => { armed = 0; rb.textContent = 'Rebuild'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; rb.textContent = 'Rebuild'; rebuildObjs();
+  });
+  let open = null; try { open = localStorage.getItem(LS_OBJ); } catch (e) {}
+  setObjOpen(open === null ? window.innerWidth >= 1100 : open === '1');
+}
+
+/* ---------- scratch canvas ---------- */
+// The free-form working space: one unbounded page per project, where the person writes (ink) and types
+// (LaTeX blocks) anywhere, and Claude answers in place. Items: {t: 'ink', s: [x, y, p, …], by} for a
+// stroke, {t: 'tex', x, y, tex, by, via} for a block, all in world pixels. The ink is drawn on a canvas
+// layer that is redrawn for each view; the blocks are DOM (KaTeX) in a transformed world above it.
+// Asking Claude sends a picture of the region (what is on screen, or the selection) with the blocks
+// listed as text; the reply places blocks (BLOCK: x y), circles (MARK) and arrows (ARROW) in that
+// picture's pixels, which are mapped back onto the page.
+const scView = $('#scview'), scCanvas = $('#sccanvas'), scWorld = $('#scworld'), scSelEl = $('#scsel');
+const scBlocks = new Map();   // block id -> {el, m, tex, by}
+const LS_SCV = () => 'proofpad.scview:' + (project || '');
+let scOn = false, scRaf = 0, scv = {x: 80, y: 60, k: 1}, scTool = 'pen', scSel = null, scDrag = null, scEdit = null;
+let scSpace = false, scBusy = null, scTap = null, scLog = [], scChatKey;
+const scPointers = new Map(), scUndo = [], scRedo = [];
+function cleanSc(d) {
+  const by = d.by === 'claude' ? 'claude' : 'you';
+  if (d.t === 'tex') {
+    if (!Number.isFinite(+d.x) || !Number.isFinite(+d.y) || typeof d.tex !== 'string') return null;
+    const ck = d.ck && typeof d.ck.a === 'string' && typeof d.ck.b === 'string' ? {a: str(d.ck.a, 600), b: str(d.ck.b, 600), f: str(d.ck.f, 4000)} : null;
+    return {id: d.id, t: 'tex', x: Math.round(+d.x), y: Math.round(+d.y), tex: str(d.tex, 4000), by, via: str(d.via, 60), ck};
+  }
+  const ink = cleanInk([d.s]);
+  return ink ? {id: d.id, t: 'ink', s: ink[0], by} : null;
+}
+const scDoc = it => it.t === 'tex' ? Object.assign({kind: 'sc', pos: -1, t: 'tex', x: it.x, y: it.y, tex: it.tex, by: it.by}, it.via ? {via: it.via} : {}, it.ck ? {ck: it.ck} : {})
+  : {kind: 'sc', pos: -1, t: 'ink', s: it.s, by: it.by};
+const scId = () => 's' + newId().slice(1);
+function saveSc(it) {
+  if (!scr.has(it.id)) return;
+  delete it.b;
+  if (mode === 'db' && !readOnly) { protectedNew.add(it.id); const body = scDoc(it); enqueue(it.id, () => col.doc(it.id).set(body)).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+  scQueue(); srcQueue();
+}
+function dropSc(id) {
+  if (!scr.delete(id)) return;
+  if (mode === 'db' && !readOnly) { goneIds.add(id); enqueue(id, () => col.doc(id).delete()).catch(writeFailed); }
+  else if (mode === 'local') saveLocal();
+  scQueue(); srcQueue();
+}
+// Items a merge from elsewhere must not replace: the block being typed and whatever is being dragged.
+const scBusyIds = () => new Set([scEdit && scEdit.id, scDrag && scDrag.it && scDrag.it.id, ...(scDrag && scDrag.ids ? scDrag.ids : [])].filter(Boolean));
+
+/* scratch: geometry */
+function scBox(it) {
+  if (it.t === 'tex') { const B = scBlocks.get(it.id); return {x0: it.x, y0: it.y, x1: it.x + (B ? B.el.offsetWidth : 80), y1: it.y + (B ? B.el.offsetHeight : 30)}; }
+  if (!it.b) { const s = it.s; let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < s.length; i += 3) { if (s[i] < x0) x0 = s[i]; if (s[i] > x1) x1 = s[i]; if (s[i + 1] < y0) y0 = s[i + 1]; if (s[i + 1] > y1) y1 = s[i + 1]; }
+    it.b = {x0: x0 - 2, y0: y0 - 2, x1: x1 + 2, y1: y1 + 2}; }
+  return it.b;
+}
+const hitsRect = (b, r) => b.x0 < r.x + r.w && b.x1 > r.x && b.y0 < r.y + r.h && b.y1 > r.y;
+function inRect(it, r) {
+  if (it.t === 'tex') return hitsRect(scBox(it), r);
+  for (let i = 0; i < it.s.length; i += 3) if (it.s[i] >= r.x && it.s[i] <= r.x + r.w && it.s[i + 1] >= r.y && it.s[i + 1] <= r.y + r.h) return true;
+  return false;
+}
+const scPt = e => { const r = scView.getBoundingClientRect(); return {sx: e.clientX - r.left, sy: e.clientY - r.top}; };
+const scW = p => ({x: (p.sx - scv.x) / scv.k, y: (p.sy - scv.y) / scv.k});
+const scViewport = () => ({x: -scv.x / scv.k, y: -scv.y / scv.k, w: scView.clientWidth / scv.k, h: scView.clientHeight / scv.k});
+
+/* scratch: drawing */
+function scQueue() { if (scOn && !scRaf) scRaf = requestAnimationFrame(() => { scRaf = 0; renderScratch(); }); }
+let srcRaf = 0;
+function srcQueue() { if (!srcRaf) srcRaf = requestAnimationFrame(() => { srcRaf = 0; srcSync(); }); }
+function scApplyView() {
+  scWorld.style.transform = `translate(${scv.x}px,${scv.y}px) scale(${scv.k})`;
+  scView.style.backgroundSize = `${24 * scv.k}px ${24 * scv.k}px`;
+  scView.style.backgroundPosition = `${scv.x}px ${scv.y}px`;
+  $('#sc-pct').textContent = Math.round(scv.k * 100) + '%';
+}
+let scViewTimer = 0;
+function scSaveView() { clearTimeout(scViewTimer); scViewTimer = setTimeout(() => { try { localStorage.setItem(LS_SCV(), JSON.stringify(scv)); } catch (e) {} }, 300); }
+function renderScratch() {
+  if (!scOn) return;
+  scApplyView(); scSyncBlocks(); scDrawInk(); scDrawSel();
+  $('#scempty').hidden = scr.size > 0;
+}
+function scSyncBlocks() {
+  for (const [id, B] of scBlocks) if (!scr.has(id)) { B.el.remove(); scBlocks.delete(id); }
+  for (const it of scr.values()) {
+    if (it.t !== 'tex') continue;
+    let B = scBlocks.get(it.id);
+    if (!B) { B = {el: el('div', 'sb'), m: el('div', 'sbm'), tex: null}; B.el.dataset.id = it.id; B.el.append(B.m); scBlocks.set(it.id, B); scWorld.append(B.el); }
+    B.el.classList.toggle('claude', it.by === 'claude');
+    B.el.title = it.by === 'claude' ? (it.via || 'Claude') : '';
+    B.el.style.transform = `translate(${it.x}px,${it.y}px)`;
+    const editing = scEdit && scEdit.id === it.id;
+    if (!editing && B.tex !== it.tex) { renderTex(B.m, it.tex, null); B.tex = it.tex; }
+    B.m.hidden = editing;
+    const ckKey = it.ck && it.ck.f === it.tex && !editing ? it.ck.a + '\u0001' + it.ck.b : '';
+    if (B.ck !== ckKey) {
+      B.ck = ckKey; const old = B.el.querySelector('.ck'); if (old) old.remove();
+      if (ckKey) B.el.insertBefore(checkNode(it.ck.a, it.ck.b), B.m.nextSibling);
+    }
+    const one = scSel && scSel.ids.size === 1 && scSel.ids.has(it.id) && !editing;
+    B.el.classList.toggle('sel', !!(scSel && scSel.ids.has(it.id)) && !editing);
+    let bar = B.el.querySelector('.sbbar');
+    if (one && !bar) B.el.append(scBlockBar(it));
+    else if (!one && bar) bar.remove();
+  }
+}
+function scBlockBar(it) {
+  const bar = el('div', 'sbbar');
+  const mk = (t, f) => { const b = el('button', 'btn', t); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); f(); }); bar.append(b); };
+  mk('Edit', () => scStartEdit(it.id));
+  mk('Add to sheet', () => scToSheet([it.id]));
+  mk('Delete', () => { scSnap(); dropSc(it.id); scSel = null; });
+  return bar;
+}
+function scColor(by) { return getComputedStyle(document.documentElement).getPropertyValue(by === 'claude' ? '--pen' : '--ink').trim() || '#16202b'; }
+function scCtx() {
+  const ctx = scCanvas.getContext('2d'), d = window.devicePixelRatio || 1;
+  ctx.setTransform(d * scv.k, 0, 0, d * scv.k, d * scv.x, d * scv.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  return ctx;
+}
+function scDrawInk() {
+  const d = window.devicePixelRatio || 1, W = Math.round(scView.clientWidth * d), H = Math.round(scView.clientHeight * d);
+  if (scCanvas.width !== W || scCanvas.height !== H) { scCanvas.width = W; scCanvas.height = H; }
+  const ctx = scCanvas.getContext('2d');
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  const c = scCtx(), vp = scViewport(), col = {you: scColor('you'), claude: scColor('claude')}, acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+  for (const it of scr.values()) {
+    if (it.t !== 'ink' || !hitsRect(scBox(it), vp)) continue;
+    c.strokeStyle = c.fillStyle = scSel && scSel.ids.has(it.id) ? acc : col[it.by];
+    inkStrokeOn(c, it.s);
+  }
+}
+function scDrawSel() {
+  const r = scSel && scSel.rect;
+  scSelEl.hidden = !r;
+  if (r) Object.assign(scSelEl.style, {transform: `translate(${r.x}px,${r.y}px)`, width: r.w + 'px', height: r.h + 'px'});
+  // A box selection holding work gets its own bar, just above the box, in screen pixels.
+  const bar = $('#scselbar'), show = !!(r && scSel.ids.size && !scDrag);
+  bar.hidden = !show;
+  if (show) { bar.style.left = Math.max(4, scv.x + r.x * scv.k) + 'px'; bar.style.top = Math.max(4, scv.y + r.y * scv.k - 36) + 'px'; }
+}
+function scZoomAt(sx, sy, f) {
+  const k = Math.min(4, Math.max(0.2, scv.k * f));
+  scv.x = sx - (sx - scv.x) * k / scv.k; scv.y = sy - (sy - scv.y) * k / scv.k; scv.k = k;
+  scSaveView(); scQueue();
+}
+function scFit() {
+  const its = [...scr.values()]; if (!its.length) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const it of its) { const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  const W = scView.clientWidth, H = scView.clientHeight - 120;
+  const k = Math.min(1.5, Math.max(0.2, Math.min((W - 80) / (x1 - x0), (H - 80) / (y1 - y0))));
+  scv = {k, x: (W - (x1 - x0) * k) / 2 - x0 * k, y: 40 - y0 * k};
+  scSaveView(); scQueue();
+}
+function scOpen() {
+  if (scChatKey !== project) { scChatKey = project; scChatLoad(); }
+  try { const v = JSON.parse(localStorage.getItem(LS_SCV()) || 'null'); if (v && isFinite(v.x) && isFinite(v.y) && v.k > 0) scv = v; } catch (e) {}
+  renderScratch();
+}
+
+/* scratch: undo */
+const scState = () => JSON.stringify([...scr.values()].map(scDocWithId));
+const scDocWithId = it => Object.assign({id: it.id}, scDoc(it));
+function scSnap() { scUndo.push(scState()); if (scUndo.length > 60) scUndo.shift(); scRedo.length = 0; }
+function scRestore(state) {
+  const want = new Map(JSON.parse(state).map(d => [d.id, d]));
+  for (const id of [...scr.keys()]) if (!want.has(id)) dropSc(id);
+  for (const [id, d] of want) {
+    const cur = scr.get(id);
+    if (cur && JSON.stringify(scDocWithId(cur)) === JSON.stringify(d)) continue;
+    const it = cleanSc(d); if (it) { scr.set(id, it); saveSc(it); }
+  }
+  scSel = null; scQueue();
+}
+function scUndoStep(redo) {
+  const from = redo ? scRedo : scUndo, to = redo ? scUndo : scRedo;
+  if (!from.length) return;
+  scEndEdit(); to.push(scState()); scRestore(from.pop());
+}
+
+/* scratch: typing */
+function scStartEdit(id, fresh) {
+  scEndEdit();
+  const it = scr.get(id), B = scBlocks.get(id); if (!it || !B) return;
+  if (!fresh) scSnap();
+  scEdit = {id, fresh}; scSel = null;
+  const ta = document.createElement('textarea'); ta.value = it.tex; ta.spellcheck = false;
+  ta.setAttribute('aria-label', 'LaTeX for this block'); ta.placeholder = 'Text, with math in $…$ or \\[…\\]';
+  B.el.append(ta); B.m.hidden = true; B.el.classList.remove('sel');
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+  ta.addEventListener('input', () => { it.tex = ta.value.slice(0, 4000); fit(); });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); scEndEdit(); }
+    e.stopPropagation();
+  });
+  ta.addEventListener('blur', () => setTimeout(() => { if (scEdit && scEdit.id === id && document.activeElement !== ta) scEndEdit(); }, 0));
+  fit(); ta.focus({preventScroll: true}); setTimeout(() => { if (document.activeElement !== ta && scEdit && scEdit.id === id) ta.focus({preventScroll: true}); }, 0);
+}
+function scEndEdit() {
+  if (!scEdit) return;
+  const {id, fresh} = scEdit; scEdit = null;
+  const it = scr.get(id), B = scBlocks.get(id);
+  if (B) { const ta = B.el.querySelector('textarea'); if (ta) ta.remove(); B.tex = null; }
+  if (!it) return;
+  if (!it.tex.trim()) { if (fresh) { scr.delete(id); scQueue(); } else dropSc(id); return; }
+  if (fresh) { scr.delete(id); scSnap(); scr.set(id, it); }   // undo takes the new block away
+  saveSc(it);
+}
+
+/* scratch: pointer */
+function scEraseAt(w) {
+  const r = 8 / scv.k;
+  for (const it of [...scr.values()]) {
+    if (it.t !== 'ink' || !hitsRect(scBox(it), {x: w.x - r, y: w.y - r, w: 2 * r, h: 2 * r})) continue;
+    for (let i = 0; i < it.s.length; i += 3) if (Math.abs(it.s[i] - w.x) < r && Math.abs(it.s[i + 1] - w.y) < r) {
+      if (!scDrag.snapped) { scSnap(); scDrag.snapped = true; }
+      dropSc(it.id); break;
+    }
+  }
+}
+function bindScratch() {
+  for (const b of $('#sctools').querySelectorAll('button')) b.addEventListener('click', () => scSetTool(b.dataset.tool));
+  scSetTool('pen');
+  scView.addEventListener('pointerdown', e => {
+    if (e.target.closest('.scask, button, textarea')) return;
+    e.preventDefault();
+    const p = scPt(e), w = scW(p);
+    scView.setPointerCapture(e.pointerId); scPointers.set(e.pointerId, p);
+    if (scPointers.size === 2) {   // two fingers: pinch and pan
+      const [a, b] = [...scPointers.values()], mid = {sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2};
+      if (scDrag && scDrag.type === 'ink') { scr.delete(scDrag.it.id); }
+      scDrag = {type: 'pinch', d0: Math.hypot(a.sx - b.sx, a.sy - b.sy) || 1, k0: scv.k, w: scW(mid)}; return;
+    }
+    if (scEdit) scEndEdit();
+    const pen = e.pointerType === 'pen', eraserEnd = e.button === 5 || (e.buttons & 32) !== 0;
+    if (e.pointerType === 'touch' || e.button === 1 || scSpace || scTool === 'hand') { scDrag = {type: 'pan', sx: e.clientX, sy: e.clientY, vx: scv.x, vy: scv.y}; scView.classList.add('panning'); return; }
+    if (eraserEnd || scTool === 'erase' || (pen && e.button === 2)) { scDrag = {type: 'erase'}; scEraseAt(w); return; }
+    if (scTool === 'pen') {
+      const it = {id: scId(), t: 'ink', s: [Math.round(w.x), Math.round(w.y), penP(e)], by: 'you'};
+      scr.set(it.id, it); scDrag = {type: 'ink', it};
+      const c = scCtx(); c.fillStyle = c.strokeStyle = scColor('you'); inkStrokeOn(c, it.s);
+      return;
+    }
+    const blk = e.target.closest('.sb'), bid = blk && blk.dataset.id;
+    if (scTool === 'text') {
+      if (bid) { scStartEdit(bid); return; }
+      const it = {id: scId(), t: 'tex', x: Math.round(w.x), y: Math.round(w.y - 12), tex: '', by: 'you', via: ''};
+      scr.set(it.id, it); scSyncBlocks(); scStartEdit(it.id, true); return;
+    }
+    // Select: a block or the selection moves; elsewhere a box is drawn.
+    if (bid && scTap && scTap.id === bid && e.timeStamp - scTap.t < 400) { scTap = null; scStartEdit(bid); return; }
+    if (bid) scTap = {id: bid, t: e.timeStamp};
+    const inSel = scSel && (bid ? scSel.ids.has(bid) : scSel.rect && w.x >= scSel.rect.x && w.x <= scSel.rect.x + scSel.rect.w && w.y >= scSel.rect.y && w.y <= scSel.rect.y + scSel.rect.h);
+    if (bid && !inSel) scSel = {ids: new Set([bid]), rect: null};
+    if (bid || inSel) {
+      const ids = [...scSel.ids];
+      scDrag = {type: 'move', w0: w, ids, orig: ids.map(id => { const it = scr.get(id); return it.t === 'tex' ? {x: it.x, y: it.y} : {s: it.s.slice()}; }), rect0: scSel.rect && Object.assign({}, scSel.rect), moved: false};
+    } else { scSel = null; scDrag = {type: 'box', w0: w}; }
+    scQueue();
+  });
+  scView.addEventListener('pointermove', e => {
+    if (!scPointers.has(e.pointerId) || !scDrag) return;
+    const p = scPt(e); scPointers.set(e.pointerId, p);
+    const d = scDrag;
+    if (d.type === 'pinch' && scPointers.size >= 2) {
+      const [a, b] = [...scPointers.values()], mid = {sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2};
+      scv.k = Math.min(4, Math.max(0.2, d.k0 * Math.hypot(a.sx - b.sx, a.sy - b.sy) / d.d0));
+      scv.x = mid.sx - d.w.x * scv.k; scv.y = mid.sy - d.w.y * scv.k; scQueue();
+    } else if (d.type === 'pan') { scv.x = d.vx + e.clientX - d.sx; scv.y = d.vy + e.clientY - d.sy; scQueue(); }
+    else if (d.type === 'erase') scEraseAt(scW(p));
+    else if (d.type === 'ink') {
+      const s = d.it.s, c = scCtx(); c.strokeStyle = scColor('you');
+      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const ev of evs.length ? evs : [e]) {
+        const w = scW(scPt(ev)), n = s.length;
+        if (n >= 9000 || Math.hypot(w.x - s[n - 3], w.y - s[n - 2]) < 1.5 / scv.k) continue;
+        s.push(Math.round(w.x), Math.round(w.y), penP(ev)); inkSeg(c, s, n);
+      }
+    } else if (d.type === 'box') {
+      const w = scW(p);
+      scSel = {ids: new Set(), rect: {x: Math.min(d.w0.x, w.x), y: Math.min(d.w0.y, w.y), w: Math.abs(w.x - d.w0.x), h: Math.abs(w.y - d.w0.y)}};
+      scDrawSel();
+    } else if (d.type === 'move') {
+      const w = scW(p), dx = Math.round(w.x - d.w0.x), dy = Math.round(w.y - d.w0.y);
+      if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
+      if (!d.moved) { d.moved = true; scSnap(); }
+      d.ids.forEach((id, i) => {
+        const it = scr.get(id), o = d.orig[i]; if (!it) return;
+        if (it.t === 'tex') { it.x = o.x + dx; it.y = o.y + dy; }
+        else { for (let j = 0; j < it.s.length; j += 3) { it.s[j] = o.s[j] + dx; it.s[j + 1] = o.s[j + 1] + dy; } delete it.b; }
+      });
+      if (d.rect0) scSel.rect = Object.assign({}, d.rect0, {x: d.rect0.x + dx, y: d.rect0.y + dy});
+      scQueue();
+    }
+  });
+  const end = e => {
+    if (!scPointers.has(e.pointerId)) return;
+    scPointers.delete(e.pointerId);
+    const d = scDrag; if (!d) return;
+    if (d.type === 'pinch') { if (!scPointers.size) { scDrag = null; scSaveView(); } return; }
+    scDrag = null; scView.classList.remove('panning');
+    if (d.type === 'pan') scSaveView();
+    else if (d.type === 'ink') { scr.delete(d.it.id); scSnap(); scr.set(d.it.id, d.it); saveSc(d.it); }
+    else if (d.type === 'box') {
+      const r = scSel && scSel.rect;
+      if (!r || r.w * scv.k < 6 || r.h * scv.k < 6) scSel = null;
+      else { scSel.ids = new Set([...scr.values()].filter(it => inRect(it, r)).map(it => it.id)); }
+      scQueue();
+    } else if (d.type === 'move' && d.moved) for (const id of d.ids) { const it = scr.get(id); if (it) saveSc(it); }
+  };
+  scView.addEventListener('pointerup', end);
+  scView.addEventListener('pointercancel', end);
+  scView.addEventListener('contextmenu', e => { if (!e.target.closest('.scask, textarea')) e.preventDefault(); });
+  scView.addEventListener('wheel', e => {
+    if (e.target.closest('.scask')) return;
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) { const p = scPt(e); scZoomAt(p.sx, p.sy, Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)); }
+    else { scv.x -= e.deltaX; scv.y -= e.deltaY; scSaveView(); scQueue(); }
+  }, {passive: false});
+  document.addEventListener('keydown', e => {
+    if (!scOn || e.target.closest('input, textarea, select')) return;
+    const k = e.key.toLowerCase();
+    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); scUndoStep(e.shiftKey); }
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && scSel && scSel.ids.size) { e.preventDefault(); scSnap(); for (const id of scSel.ids) dropSc(id); scSel = null; }
+    else if (e.key === 'Escape') { scSel = null; scQueue(); }
+    else if (e.key === ' ' && !scSpace) { e.preventDefault(); scSpace = true; scView.classList.add('spacepan'); }
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && {p: 'pen', e: 'erase', t: 'text', v: 'select', h: 'hand'}[k]) scSetTool({p: 'pen', e: 'erase', t: 'text', v: 'select', h: 'hand'}[k]);
+  });
+  document.addEventListener('keyup', e => { if (e.key === ' ') { scSpace = false; scView.classList.remove('spacepan'); } });
+  $('#sc-undo').addEventListener('click', () => scUndoStep(false));
+  $('#sc-redo').addEventListener('click', () => scUndoStep(true));
+  $('#sc-in').addEventListener('click', () => scZoomAt(scView.clientWidth / 2, scView.clientHeight / 2, 1.25));
+  $('#sc-out').addEventListener('click', () => scZoomAt(scView.clientWidth / 2, scView.clientHeight / 2, 0.8));
+  $('#sc-fit').addEventListener('click', scFit);
+  const clr = $('#sc-clear'); let armed = 0;
+  clr.addEventListener('click', () => {
+    if (!armed) { clr.textContent = 'Erase everything?'; armed = setTimeout(() => { armed = 0; clr.textContent = 'Clear canvas'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; clr.textContent = 'Clear canvas';
+    scSnap(); for (const id of [...scr.keys()]) dropSc(id); scSel = null;
+    scStatus('Canvas cleared. Undo brings it back.');
+  });
+  $('#scsel-sheet').addEventListener('click', () => { if (scSel && scSel.ids.size) scToSheet([...scSel.ids]); });
+  $('#scsel-del').addEventListener('click', () => { if (!scSel) return; scSnap(); for (const id of scSel.ids) dropSc(id); scSel = null; scQueue(); });
+  $('#scchat').addEventListener('click', () => { scChatOpen($('#sclog').hidden); if (!$('#sclog').hidden && !scBusy) scStatus(''); });
+  try { scChatOpen(localStorage.getItem('proofpad.scchatopen') === '1'); } catch (e) {}
+  const q = $('#scq');
+  q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = q.scrollHeight + 'px'; });
+  q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#scask').requestSubmit(); } });
+  $('#scask').addEventListener('submit', e => {
+    e.preventDefault();
+    if (scBusy) { scBusy.abort(); return; }
+    const v = q.value.trim(); if (!v) { q.focus(); return; }
+    scAskClaude(v.slice(0, 1500));
+  });
+  if (window.ResizeObserver) new ResizeObserver(() => scQueue()).observe(scView);
+}
+function scSetTool(t) {
+  scTool = t; scEndEdit();
+  for (const b of $('#sctools').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === t));
+  scView.className = 'fview scview tool-' + t + (scSpace ? ' spacepan' : '');
+  if (t !== 'select' && scSel) { scSel = null; scQueue(); }
+}
+function scStatus(t, bad, working, who) {
+  const e = $('#scstat'); e.replaceChildren(); e.classList.toggle('bad', !!bad);
+  if (!t || (who && !working && !$('#sclog').hidden)) return;   // with the chat open, Claude's words are already there
+  if (working) e.append(el('span', 'dot'));
+  if (who) e.append(el('span', 'who', who));
+  const m = el('span'); if (who && !working) renderTex(m, t, null); else m.textContent = t;
+  e.append(m);
+}
+
+/* scratch: into the sheet */
+// The person decides what on the canvas is part of the proof: selected work becomes lines at the end of
+// the sheet, and from there reaches the object table and the graph. Each line keeps src, the canvas items
+// it came from. A typed block is one line that follows the block: edit the block and the line changes.
+// Handwriting is written out by Claude (Fast), faithfully, one line per step, and the lines made together
+// share src.g; when that ink changes, the lines say so and offer Re-read rather than spend a read per stroke.
+const srcSig = ids => ids.map(id => { const it = scr.get(id); return !it ? '-' : it.t === 'tex' ? 't' + it.tex.length + ':' + it.tex.slice(0, 40) : 'i' + it.s.length + ':' + (it.s[it.s.length - 3] - it.s[0]) + ',' + (it.s[it.s.length - 2] - it.s[1]); }).join('|');
+const isBlockLine = L => L.src && L.src.ids.length === 1 && !L.src.ink;
+function srcState(L) {
+  if (!L.src) return '';
+  const there = L.src.ids.filter(id => scr.has(id));
+  if (!there.length) return 'gone';
+  if (isBlockLine(L)) return '';
+  return srcSig(L.src.ids) === L.src.sig ? '' : 'changed';
+}
+// Typed blocks push their text into their lines; everything else just repaints its notice.
+function srcSync() {
+  if (!shown) return;
+  for (const L of lines.values()) {
+    if (!L.src) continue;
+    const it = isBlockLine(L) && scr.get(L.src.ids[0]);
+    if (it && it.t === 'tex' && it.tex !== L.tex && !(scEdit && scEdit.id === it.id)) {
+      L.tex = it.tex; L.by = it.by; L.via = it.via || '';
+      L.ck = it.ck && it.ck.f === it.tex ? {a: it.ck.a, b: it.ck.b, f: it.tex} : null;
+      touch(L, true); paint(L); objWait.add(L.id);
+    }
+    const st = srcState(L);
+    if (st !== L.srcSt) { L.srcSt = st; paintSrc(L); }
+  }
+  pumpObj();
+}
+function paintSrc(L) {
+  const E = L.el; E.stale.replaceChildren(); E.find.hidden = !L.src;
+  const st = L.srcSt = srcState(L);
+  E.stale.hidden = !st;
+  if (!st) return;
+  E.stale.append(el('span', '', st === 'gone' ? 'Its work was deleted from the canvas.' : 'Its work changed on the canvas.'));
+  if (st === 'changed') {
+    const b = el('button', 'btn', 'Re-read'); b.type = 'button';
+    b.addEventListener('click', () => scToSheet(L.src.ids.filter(id => scr.has(id)), L.src.g));
+    E.stale.append(b);
+  }
+}
+function moveLine(L, d) {
+  const p = curPath(), i = p.indexOf(L), M = p[i + d]; if (i < 0 || !M) return;
+  [L.pos, M.pos] = [M.pos, L.pos]; touch(L, true); touch(M, true);
+  placeRow(L); placeRow(M); pathQueue();
+  setTimeout(() => L.el.row.querySelector('.rtools button') && L.el.row.scrollIntoView({block: 'nearest'}), 0);
+}
+// Sheet → canvas: select the line's work and bring it into view.
+function scShowSrc(L) {
+  const ids = L.src ? L.src.ids.filter(id => scr.has(id)) : [];
+  if (!ids.length) { notice('That line\'s work is no longer on the canvas.'); return; }
+  history.pushState(null, '', location.pathname + location.search + '#scratch'); setView('scratch');
+  scSel = {ids: new Set(ids), rect: null};
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const id of ids) { const b = scBox(scr.get(id)); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  scv.x = scView.clientWidth / 2 - (x0 + x1) / 2 * scv.k; scv.y = (scView.clientHeight - 140) / 2 - (y0 + y1) / 2 * scv.k;
+  scSaveView(); scQueue();
+}
+// Lines go at the end of the sheet, or in place of the lines of group `replace` (a Re-read).
+function scSheetAppend(items, replace) {
+  const p = curPath(), old = replace ? p.filter(L => L.src && L.src.g === replace) : [];
+  const last = [...p].reverse().find(L => L.tex.trim());
+  let after = old.length ? (p[p.indexOf(old[0]) - 1] || {}).id || null : last ? last.id : null;
+  const made = [];
+  for (const d of items) { const N = addLine(after, Object.assign({br: null}, d)); after = N.id; made.push(N); }
+  for (const L of old) removeLine(L.id);
+  for (const N of made) objWait.add(N.id);
+  pumpObj(); refreshPath();
+  const q = curPath(), ks = made.map(N => q.indexOf(N) + 1);
+  return ks.length === 1 ? `line (${ks[0]})` : `lines (${ks[0]})–(${ks[ks.length - 1]})`;
+}
+// Which line already holds this canvas item?
+const lineOf = id => curPath().find(L => L.src && L.src.ids.includes(id));
+async function scToSheet(ids, replace) {
+  const its = ids.map(id => scr.get(id)).filter(Boolean);
+  if (!its.length) return;
+  const order = (a, b) => scBox(a).y0 - scBox(b).y0 || scBox(a).x0 - scBox(b).x0;
+  const ink = its.filter(it => it.t === 'ink' && it.by === 'you'), texs = its.filter(it => it.t === 'tex').sort(order);
+  if (!ink.length) {
+    if (!texs.length) { scStatus('Only Claude\'s marks are selected; there is nothing to copy.', true); return; }
+    const fresh = texs.filter(it => !lineOf(it.id));
+    if (!fresh.length) { const L = lineOf(texs[0].id); scStatus('Already on the sheet' + (L ? ' as line (' + (curPath().indexOf(L) + 1) + ')' : '') + '. Edit the block and the line follows.'); return; }
+    const where = scSheetAppend(fresh.map(it => ({tex: it.tex, by: it.by, via: it.via || '', ck: it.ck && it.ck.f === it.tex ? {a: it.ck.a, b: it.ck.b, f: it.tex} : null, src: {ids: [it.id], g: 'g' + newId(), sig: ''}})));
+    scStatus('Added to the sheet as ' + where + (fresh.length < texs.length ? '; the rest was already there' : '') + '.'); return;
+  }
+  if (!replace) {
+    const had = ink.map(it => lineOf(it.id)).filter(Boolean);
+    if (had.length === ink.length) { scStatus('This handwriting is already on the sheet as line (' + (curPath().indexOf(had[0]) + 1) + '). If it changed, press Re-read on that line.'); return; }
+  }
+  if (!sample || sample !== localSample) { scStatus('Writing out handwriting needs the page served by node server.js.', true); return; }
+  if (scBusy) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const it of its) { const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  const r = {x: x0 - 16, y: y0 - 16, w: x1 - x0 + 32, h: y1 - y0 + 32};
+  const blocks = texs.map((it, i) => ['T' + (i + 1), it]), pic = scImage(r, blocks, new Set(ids));
+  const p = curPath(), body = sheetText(p, Math.max(0, p.length - 30), p.length), table = objTable();
+  const prompt = `You are copying part of a person's scratch canvas into their linear sheet, the clean write-up of their proof. ${SHEET_INTRO}\n\n` +
+    (body ? `SHEET SO FAR\n${body}\n\n` : '') + (table ? `OBJECTS\n${table}\n\n` : '') +
+    `The image is the work they selected: their handwriting in black${blocks.length ? ', and typed blocks drawn as labelled boxes whose content is:\n' + blocks.map(([l, it]) => `${l}: ${it.tex.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n') : ''}.\n\n` +
+    `TASK\nWrite this work out as lines to add at the end of the sheet, in reading order (top to bottom, left to right).\n\nRULES\n` +
+    `- Transcribe exactly what is written. Do not correct mistakes, finish anything or add steps: a wrong sign stays wrong.\n` +
+    `- One LINE per statement or step, in the sheet's format: text, math inside $...$, or a line that is only math as \\[ ... \\]. A chain like "A = B = C" written across lines is one line.\n` +
+    `- Read unclear marks the way the sheet and the objects use them. Scribbled-out writing is deleted. Circles, arrows and underlines are not text.\n` +
+    `- If something cannot be read with confidence, give your best reading and name it in NOTE (at most 15 words); otherwise NOTE is a hyphen.\n\n` +
+    `Reply only with lines of this form:\nLINE: ...\nLINE: ...\nNOTE: ...`;
+  const ctl = new AbortController(); scBusy = ctl; $('#scgo').textContent = 'Stop';
+  const say = (t, bad, working) => { scStatus(t, bad, working, working ? viaName() || 'Claude' : ''); if (replace) notice(working ? '' : t); };
+  say('Writing out the ' + (replace ? 'changed handwriting' : 'selection') + ' for the sheet…', false, true);
+  try {
+    const res = await sample(prompt, {signal: ctl.signal, modelTier: 'quick', cache: false, images: [pic.img]});
+    const got = [], noteM = String(res.text).match(/^\s*\**NOTE\**\s*:\s*(.*)$/im);
+    for (const m of String(res.text).matchAll(/^\s*\**LINE\**\s*:\s*(.+)$/gim)) { const t = asLine(dash(m[1])); if (t) got.push(t.slice(0, 4000)); }
+    if (!got.length) { say('Nothing in the selection could be read as a line.', true); return; }
+    const src = {ids: its.map(it => it.id), g: replace || 'g' + newId(), sig: srcSig(its.map(it => it.id)), ink: true};
+    const where = scSheetAppend(got.slice(0, 40).map(tex => ({tex, by: 'you', via: '', src})), replace);
+    const note = noteM ? dash(noteM[1]) : '';
+    say((replace ? 'Read again as ' : 'Added to the sheet as ') + where + '.' + (note ? ' Not sure about: ' + note : ''));
+  } catch (e) {
+    const code = e && e.code;
+    say(code === 'cancelled' ? 'Stopped.' : 'Could not write it out. ' + (code === 'backend_error' ? 'The model server said: ' + (e.message || 'an error') : COPY[code] || 'The connection dropped.'), code !== 'cancelled');
+  } finally { scBusy = null; $('#scgo').textContent = 'Ask'; }
+}
+
+/* scratch: the chat beside the canvas */
+// Claude's words stay off the canvas: each exchange is kept here, per project in this browser, and the
+// last four go back into the prompt.
+const LS_SCCHAT = () => 'proofpad.scchat:' + (project || '');
+function scChatLoad() {
+  try { const v = JSON.parse(localStorage.getItem(LS_SCCHAT()) || '[]'); scLog = Array.isArray(v) ? v.filter(x => x && typeof x.q === 'string').slice(-40) : []; } catch (e) { scLog = []; }
+  scChatRender();
+}
+function scChatAdd(q, out) {
+  scLog.push({q, say: out.note || '', ask: !!out.ask, wrote: out.blocks.map(b => b.tex).join(' | ').slice(0, 600), marks: out.marks.length + out.arrows.length, via: viaName()});
+  if (scLog.length > 40) scLog.splice(0, scLog.length - 40);
+  try { localStorage.setItem(LS_SCCHAT(), JSON.stringify(scLog)); } catch (e) {}
+  scChatRender();
+}
+function scChatRender() {
+  const box = $('#sclog'); box.replaceChildren();
+  for (const x of scLog) {
+    const you = el('div', 'msg you'); you.append(el('b', '', 'You')); you.append(x.q); box.append(you);
+    const c = el('div', 'msg claude'), t = el('span');
+    c.append(el('b', '', (x.via || 'Claude') + (x.ask ? ' asks' : '')));
+    if (x.say) renderTex(t, x.say, null); else t.textContent = x.wrote || x.marks ? '(answered on the canvas)' : '(no answer)';
+    c.append(t); box.append(c);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+function scChatOpen(on) {
+  $('#sclog').hidden = !on; $('#scchat').setAttribute('aria-expanded', String(!!on));
+  try { localStorage.setItem('proofpad.scchatopen', on ? '1' : '0'); } catch (e) {}
+  if (on) $('#sclog').scrollTop = $('#sclog').scrollHeight;
+}
+
+/* scratch: asking Claude */
+// The region Claude looks at: the selection, else the selected items with a margin, else the screen.
+function scRegion() {
+  if (scSel && scSel.rect) return Object.assign({}, scSel.rect);
+  if (scSel && scSel.ids.size) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const id of scSel.ids) { const it = scr.get(id); if (!it) continue; const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+    if (x0 < Infinity) return {x: x0 - 60, y: y0 - 60, w: x1 - x0 + 120, h: y1 - y0 + 120};
+  }
+  const v = scViewport(), bottom = 110 / scv.k;   // leave out the strip under the prompt box
+  return {x: v.x, y: v.y, w: v.w, h: Math.max(100, v.h - bottom)};
+}
+// Trim a region to the work inside it, keeping some empty space to the right and below for Claude's answer.
+function scCrop(r) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const it of scr.values()) { const b = scBox(it); if (!hitsRect(b, r)) continue; x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
+  if (x0 === Infinity) return r;
+  const c = {x: Math.max(r.x, x0 - 30), y: Math.max(r.y, y0 - 30)};
+  c.w = Math.min(r.x + r.w, x1 + 260) - c.x; c.h = Math.min(r.y + r.h, y1 + 160) - c.y;
+  return c;
+}
+// Pictures are at most 1000 px a side and never enlarged: Claude counts about w·h/750 tokens per image, and
+// handwriting stays readable at this size (strokes are drawn thicker when the picture is scaled down).
+// With draw false only the scale is worked out, for a region with no handwriting in it.
+const SC_MAX = 1000;
+function scImage(r, blocks, only, draw = true) {
+  const k = Math.min(1, SC_MAX / r.w, SC_MAX / r.h);
+  if (!draw) return {img: null, k, W: Math.round(r.w * k), H: Math.round(r.h * k)};
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(r.w * k)); c.height = Math.max(1, Math.round(r.h * k));
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.setTransform(k, 0, 0, k, -r.x * k, -r.y * k); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const it of scr.values()) {
+    if (it.t !== 'ink' || !hitsRect(scBox(it), r) || (only && (!only.has(it.id) || it.by === 'claude'))) continue;
+    ctx.strokeStyle = ctx.fillStyle = it.by === 'claude' ? '#c0267a' : '#000';
+    inkBoost = Math.max(1, 0.8 / k); inkStrokeOn(ctx, it.s); inkBoost = 1;
+  }
+  // Typed blocks are boxes with their label; their LaTeX goes in the prompt as text.
+  ctx.font = `${14 / k}px sans-serif`;
+  for (const [label, it] of blocks) {
+    const b = scBox(it);
+    ctx.strokeStyle = ctx.fillStyle = it.by === 'claude' ? '#c0267a' : '#2752c9'; ctx.lineWidth = 1.5 / k;
+    ctx.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0); ctx.fillText(label, b.x0 + 4 / k, b.y0 + 15 / k);
+  }
+  return {img: {type: 'image/png', data: c.toDataURL('image/png').split(',')[1]}, k, W: c.width, H: c.height};
+}
+function scPrompt(instr, r, pic, blocks, sel) {
+  const P = (x, y) => `${Math.round((x - r.x) * pic.k)},${Math.round((y - r.y) * pic.k)}`;
+  const list = blocks.map(([label, it]) => { const b = scBox(it); return `${label} [${it.by === 'claude' ? 'claude' : 'person'}] at ${P(b.x0, b.y0)}, ${Math.round((b.x1 - b.x0) * pic.k)}x${Math.round((b.y1 - b.y0) * pic.k)}: ${it.tex.replace(/\s+/g, ' ').slice(0, 1500)}`; }).join('\n');
+  const p = curPath(), body = sheetText(p, Math.max(0, p.length - 40), p.length), table = objTable();
+  const log = scLog.slice(-4).map(x => `Person: ${x.q}\nYou${x.ask ? ' (asking)' : ''}: ${[x.say, x.wrote && '[wrote on the canvas: ' + x.wrote + ']'].filter(Boolean).join(' ') || '(nothing)'}`).join('\n');
+  const what = sel ? 'the part of the canvas the person selected' : 'the part of the canvas the person is looking at';
+  return `You are working with a person on a free-form scratch canvas for a proof: they write by hand and type LaTeX anywhere, and you answer on the same canvas by placing short LaTeX blocks and, when it helps, drawing circles and arrows.\n\n` +
+    (pic.img ? `The image shows ${what}: ${pic.W}x${pic.H} pixels, x to the right and y down from the top-left corner. Their handwriting is black; your earlier writing and marks are magenta. Typed blocks are drawn as outlined boxes with a label; their content is below.\n\n`
+      : `There is no image: ${what} holds only typed blocks, listed below with their boxes in a ${pic.W}x${pic.H} pixel frame, x to the right and y down from the top-left corner. Use the same frame for your answer.\n\n`) +
+    `TYPED BLOCKS${pic.img ? ' IN THE IMAGE' : ''}\n${list || '(none)'}\n\n` +
+    (body ? `THE PERSON'S LINEAR SHEET (their write-up so far, for context)\n${body}\n\n` : '') +
+    (table ? `OBJECTS (what the proof has named so far)\n${table}\n\n` : '') +
+    (log ? `EARLIER ON THIS CANVAS\n${log}\n\n` : '') +
+    `REQUEST\n${instr}\n\n` +
+    `RULES\n- The person drives the proof; you are their calculator and checker. Do exactly what the request asks and nothing more: do not continue the proof, add steps, give examples or suggest directions unless asked.\n` +
+    `- On the canvas write math, not prose. A BLOCK is the result itself: an expression, an equation or inequality, a corrected line. At most a two- or three-word label may go with it ("cross term", "should be"). No sentences or explanations on the canvas. One block is usually enough.\n` +
+    `- BLOCK x y gives the block's top-left corner in image pixels: beside the work it is about, in empty space, never on top of writing. Its lines are in this format: math inside $...$, or a line that is only math as \\[ ... \\]. No numbered environments.\n` +
+    `- MARK x y w h draws a circle around the box at x,y of size w by h, for instance around a mistake; often a circle and the corrected term are the whole answer. ARROW x1 y1 x2 y2 draws an arrow from the first point to the second. Use them only when they make the answer clearer.\n` +
+    `- Words go in SAY, which is shown in a side chat, not on the canvas: at most 3 short sentences, and only what the person needs, such as how you read unclear handwriting, a condition the result needs, or exactly where an error is. Leave SAY out when the math speaks for itself. If the request is a question in words ("why…?"), answer in SAY and write no block.\n` +
+    `- If you cannot answer with one short block and at most 3 sentences, or you would have to assume something the canvas does not show (which expression is meant, what a symbol stands for, a condition not stated), do not guess and draw nothing: reply only with ASK, one short clarifying question. A long answer is a sign you are jumping ahead or assuming.\n` +
+    `- Be exact; keep the person's notation.\n` +
+    `- After a block that rewrites an expression (an expansion, a simplification, a corrected term), add CHECK: A ;; B so the page can test it at random numbers. ${AB_RULES} Here A is the expression you started from and B is what your block turns it into. Leave CHECK out when it does not apply.\n\n` +
+    `Reply only with lines of these forms, and the lines of each block under its BLOCK line:\nSAY: ...\nBLOCK: x y\n...\nCHECK: A ;; B\nMARK: x y w h\nARROW: x1 y1 x2 y2\nor, instead of all of these:\nASK: ...`;
+}
+function scParse(text) {
+  const out = {note: '', blocks: [], marks: [], arrows: []}; let cur = null, saying = false;
+  const nums = s => (s.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+  for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
+    const ckm = raw.match(/^\s*\**CHECK\**\s*:\s*(.*)$/i);
+    if (ckm) {
+      const f = ckm[1].split(/\s*;;\s*/).map(x => dash(x.replace(/`|\$|\\\(|\\\)|\\\[|\\\]/g, '')));
+      const b = out.blocks[out.blocks.length - 1];
+      if (b && f[0] && f[1]) b.ck = [f[0], f[1]];
+      cur = null; saying = false; continue;
+    }
+    const m = raw.match(/^\s*\**(SAY|NOTE|ASK|BLOCK|MARK|ARROW)\**\s*:?\s*(.*)$/i);
+    if (m) {
+      const k = m[1].toUpperCase(), rest = m[2];
+      cur = null; saying = false;
+      if (k === 'SAY' || k === 'NOTE' || k === 'ASK') { out.note = (out.note ? out.note + ' ' : '') + rest.trim(); saying = true; if (k === 'ASK') out.ask = true; }
+      else if (k === 'BLOCK') {
+        const mm = rest.match(/^\s*\(?\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*\)?\s*(.*)$/);
+        cur = {x: mm ? +mm[1] : null, y: mm ? +mm[2] : null, lines: []};
+        const tail = mm ? mm[3] : rest; if (tail.trim()) cur.lines.push(tail.trim());
+        out.blocks.push(cur);
+      } else if (k === 'MARK') { const n = nums(rest); if (n.length >= 4) out.marks.push(n.slice(0, 4)); }
+      else { const n = nums(rest); if (n.length >= 4) out.arrows.push(n.slice(0, 4)); }
+      continue;
+    }
+    if (cur && raw.trim()) cur.lines.push(raw.trim());
+    else if (saying && raw.trim()) out.note += ' ' + raw.trim();
+  }
+  out.note = out.note.trim();
+  if (out.ask) { out.blocks = []; out.marks = []; out.arrows = []; }   // a question means nothing goes on the canvas
+  for (const b of out.blocks) b.tex = asLine(b.lines.join('\n'));
+  out.blocks = out.blocks.filter(b => b.tex);
+  return out;
+}
+// Put a new block where Claude asked, moved down (then right) past anything it would cover.
+function scPlace(it, avoid) {
+  const B = scBlocks.get(it.id); if (!B) return;
+  const w = B.el.offsetWidth, h = B.el.offsetHeight;
+  const free = (x, y) => !avoid.some(b => x < b.x1 + 8 && x + w > b.x0 - 8 && y < b.y1 + 8 && y + h > b.y0 - 8);
+  let x = it.x, y = it.y;
+  for (let i = 0; i < 60 && !free(x, y); i++) { y += 16; if (i === 30) { y = it.y; x += 60; } }
+  if (free(x, y)) { it.x = Math.round(x); it.y = Math.round(y); }
+  avoid.push({x0: it.x, y0: it.y, x1: it.x + w, y1: it.y + h});
+}
+function scEllipse(x, y, w, h) {
+  const s = [], cx = x + w / 2, cy = y + h / 2, rx = w / 2 + 8, ry = h / 2 + 8;
+  for (let i = 0; i <= 40; i++) { const a = -0.4 + i / 40 * (Math.PI * 2 + 0.5); s.push(Math.round(cx + rx * Math.cos(a)), Math.round(cy + ry * Math.sin(a)), 5); }
+  return s;
+}
+function scArrow(x1, y1, x2, y2) {
+  const a = Math.atan2(y2 - y1, x2 - x1), L = 12;
+  return [[Math.round(x1), Math.round(y1), 5, Math.round(x2), Math.round(y2), 5],
+    [Math.round(x2 - L * Math.cos(a - 0.45)), Math.round(y2 - L * Math.sin(a - 0.45)), 5, Math.round(x2), Math.round(y2), 5, Math.round(x2 - L * Math.cos(a + 0.45)), Math.round(y2 - L * Math.sin(a + 0.45)), 5]];
+}
+async function scAskClaude(instr) {
+  if (!sample) { scStatus('Asking Claude needs the page served by node server.js, or opened in Claude.', true); return; }
+  scEndEdit();
+  const sel = !!(scSel && (scSel.rect || scSel.ids.size)), r = scCrop(scRegion());
+  const blocks = [...scr.values()].filter(it => it.t === 'tex' && hitsRect(scBox(it), r)).sort((a, b) => a.y - b.y || a.x - b.x).map((it, i) => ['T' + (i + 1), it]);
+  // Typed blocks travel as text; a picture is sent only when the region holds the person's handwriting.
+  const hand = [...scr.values()].some(it => it.t === 'ink' && it.by === 'you' && hitsRect(scBox(it), r));
+  if (hand && sample !== localSample) { scStatus('Reading handwriting needs images, which this page can send only when served by node server.js. Select typed work only to ask about it here.', true); return; }
+  const pic = scImage(r, blocks, null, hand), ctl = new AbortController();
+  scBusy = ctl; $('#scgo').textContent = 'Stop';
+  scStatus('Looking at ' + (sel ? 'the selection' : 'the canvas') + '…', false, true, viaName() || 'Claude');
+  try {
+    const res = await sample(scPrompt(instr, r, pic, blocks, sel), Object.assign({signal: ctl.signal, modelTier: tier, cache: false}, pic.img ? {images: [pic.img]} : {}));
+    const out = scParse(res.text);
+    const drew = out.blocks.length || out.marks.length || out.arrows.length;
+    if (!drew && !out.note) { scStatus('Claude\'s reply was empty. Try again.', true); return; }
+    scChatAdd(instr, out);
+    $('#scq').value = ''; $('#scq').style.height = '';
+    if (out.ask) { scChatOpen(true); scStatus(''); setTimeout(() => $('#scq').focus(), 0); return; }   // Claude asks first
+    if (!drew) { scStatus(out.note, false, false, viaName() || 'Claude'); return; }   // an answer in words only
+    scSnap();
+    const toW = (x, y) => ({x: r.x + x / pic.k, y: r.y + y / pic.k});
+    // Anything without a usable position goes to the right of the work in the region.
+    let cx = r.x + 40, cy = r.y + 40;
+    const inside = [...scr.values()].filter(it => hitsRect(scBox(it), r)).map(scBox);
+    if (inside.length) { cx = Math.max(...inside.map(b => b.x1)) + 40; cy = Math.min(...inside.map(b => b.y0)); }
+    const avoid = [...scr.values()].map(it => Object.assign({}, scBox(it))), made = [];
+    for (const b of out.blocks) {
+      const ok = b.x != null && b.x >= -50 && b.y >= -50 && b.x <= pic.W + 50 && b.y <= pic.H + 50;
+      const p = ok ? toW(b.x, b.y) : {x: cx, y: cy};
+      const tex = b.tex.slice(0, 4000), ck = b.ck ? {a: b.ck[0].slice(0, 600), b: b.ck[1].slice(0, 600), f: tex} : null;
+      const it = {id: scId(), t: 'tex', x: Math.round(p.x), y: Math.round(p.y), tex, by: 'claude', via: viaName(), ck};
+      scr.set(it.id, it); made.push(it);
+    }
+    scSyncBlocks();
+    for (const it of made) scPlace(it, avoid);
+    for (const [x, y, w, h] of out.marks) { const a = toW(x, y); made.push({id: scId(), t: 'ink', s: scEllipse(a.x, a.y, w / pic.k, h / pic.k), by: 'claude'}); }
+    for (const [x1, y1, x2, y2] of out.arrows) { const a = toW(x1, y1), b = toW(x2, y2); for (const s of scArrow(a.x, a.y, b.x, b.y)) made.push({id: scId(), t: 'ink', s, by: 'claude'}); }
+    for (const it of made) { scr.set(it.id, it); saveSc(it); }
+    scStatus(out.note || '', false, false, out.note ? viaName() || 'Claude' : '');
+    // Bring Claude's answer into view if it landed off screen.
+    const v = scViewport(), bb = made.filter(it => it.t === 'tex').map(scBox);
+    if (bb.length && !bb.some(b => hitsRect(b, v))) { scv.x = scView.clientWidth / 2 - bb[0].x0 * scv.k; scv.y = 80 - bb[0].y0 * scv.k; scSaveView(); }
+    scQueue();
+  } catch (e) {
+    const code = e && e.code;
+    if (code === 'cancelled') scStatus('Stopped.');
+    else if (OFF.has(code)) { sample = null; sampleState = 'off'; updateToolbar(); scStatus('Claude is not available in this view.', true); }
+    else if (code === 'rate_limited' && e.reason === 'usage_limit') scStatus('You have reached your Claude usage limit for now.', true);
+    else if (code === 'backend_error') scStatus('The model server said: ' + (e.message || 'an error'), true);
+    else scStatus(COPY[code] || 'The connection to Claude dropped. Try again.', true);
+  } finally { scBusy = null; $('#scgo').textContent = 'Ask'; }
+}
+
+/* ---------- object graph ---------- */
+// The objects as boxes on a pan-and-zoom canvas. An arrow A → B means B is built from A, labelled with
+// the line where that happened; arrows from theorems are dashed. o.g is a box's place once dragged.
 const flowEl = $('#flow'), fview = $('#fview'), fworld = $('#fworld'), fpaths = $('#fpaths'), flowBtn = $('#flowbtn');
-const fnodes = new Map();   // id -> {el, m, num, ck, tex, x, y, w, h}
+const fnodes = new Map();   // object id -> {el, tag, sym, m, foot, hist, key, x, y, w, h}
 const LS_VIEW = 'proofpad.flowview', GAP = 56;
-let flowOn = false, flowRaf = 0, view = {x: 40, y: 40, k: 1}, viewSaved = false, selEdge = null, drag = null, lastTap = null;
+let flowOn = false, flowRaf = 0, view = {x: 40, y: 40, k: 1}, viewSaved = false, drag = null, lastTap = null;
 const pointers = new Map();
 try { const v = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (v && isFinite(v.x) && isFinite(v.y) && v.k > 0) { view = v; viewSaved = true; } } catch (e) {}
 const fmsg = t => { $('#fmsg').textContent = t; if (t) setTimeout(() => { if ($('#fmsg').textContent === t) $('#fmsg').textContent = ''; }, 4000); };
 
 function flowQueue() { if (flowOn && !flowRaf) flowRaf = requestAnimationFrame(() => { flowRaf = 0; renderFlow(); }); }
-const visible = () => ordered().filter(L => L.tex.trim());
-function depsOf(L, vis) {
-  if (Array.isArray(L.dep)) return {ids: L.dep.filter(id => id !== L.id && vis.some(x => x.id === id)), auto: false};
-  // Without explicit links a line follows the non-empty line above it in its own attempt.
-  const p = pathOf(brOf(L)).filter(x => x.tex.trim()), i = p.indexOf(L);
-  return {ids: i > 0 ? [p[i - 1].id] : [], auto: true};
-}
-function makeNode(L) {
-  const n = {el: el('div', 'fnode'), tag: el('div', 'ftag'), m: el('div', 'fm'), num: el('span', 'fnum'), ck: el('span', 'fck'), tex: null};
-  n.el.dataset.id = L.id; n.el.tabIndex = 0;
-  n.el.setAttribute('aria-label', 'Line, press Enter to edit');
-  n.el.append(n.tag, n.m, n.num, n.ck, el('span', 'fdot'));
-  n.el.addEventListener('keydown', e => { if (e.key === 'Enter') openInSheet(L.id); });
+function makeNode(o) {
+  const n = {el: el('div', 'fnode'), tag: el('div', 'ftag'), sym: el('div', 'fsym'), m: el('div', 'fm'), foot: el('div', 'ffoot'), hist: el('div'), key: null};
+  n.el.dataset.id = o.id; n.el.tabIndex = 0;
+  n.el.setAttribute('aria-label', 'Object, press Enter to find it on the sheet');
+  n.el.append(n.tag, n.sym, n.m, n.foot, n.hist);
+  n.el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === n.el) openObj(o.id); });
   return n;
 }
-function lineStatus(L) {
-  if (L.rev && L.rev.f === L.tex && L.rev.v === 'wrong') return 'fail';
-  if (L.ck && L.ck.f === L.tex) return numericCheck(L.ck.a, L.ck.b).s;
-  return '';
+function fillNode(n, v, idx) {
+  const o = v.o, open = histOpen.has(o.id);
+  const key = JSON.stringify([o.role, o.sym, o.n, v.hist.map(h => [h.def, h.why, lineNo(idx, h.line)]), open]);
+  if (key === n.key) return;
+  n.key = key;
+  n.el.className = 'fnode r-' + o.role + (o.role === 'goal' ? ' goal' : '');
+  n.tag.textContent = ROLE_NAME[o.role] + ' · O' + o.n;
+  symInto(n.sym, o, v.cur.def);
+  renderTex(n.m, v.cur.def, null);
+  n.foot.replaceChildren(); lineRefs(n.foot, v, idx);
+  if (v.hist.length > 1) {
+    const b = el('button', 'lref osum', open ? 'hide history' : `changed ${v.hist.length - 1}×`); b.type = 'button';
+    b.addEventListener('click', () => { if (open) histOpen.delete(o.id); else histOpen.add(o.id); objQueue(); });
+    n.foot.append(b);
+  }
+  n.hist.replaceChildren();
+  if (open && v.hist.length > 1) n.hist.append(histNode(v, idx));
 }
 function renderFlow() {
-  const all = ordered(), vis = all.filter(L => L.tex.trim()), paths = new Map();
-  $('#fempty').hidden = vis.length > 0;
-  for (const [id, n] of fnodes) if (!vis.some(L => L.id === id)) { n.el.remove(); fnodes.delete(id); }
-  for (const L of vis) {
-    let n = fnodes.get(L.id);
-    if (!n) { n = makeNode(L); fnodes.set(L.id, n); fworld.append(n.el); }
-    if (n.tex !== L.tex) { renderTex(n.m, L.tex, null); n.tex = L.tex; }
-    const br = brOf(L), bb = branches.get(br);
-    if (!paths.has(br)) paths.set(br, pathOf(br));
-    n.num.textContent = '(' + (paths.get(br).indexOf(L) + 1) + ')';
-    n.tag.textContent = [L.by === 'claude' ? (L.via || 'Claude') : '', bb ? bb.name + BSTATE[bb.state] : ''].filter(Boolean).join(' · ');
-    n.el.classList.toggle('dead', !!bb && bb.state === 'dead');
-    n.el.classList.toggle('good', !!bb && bb.state === 'good');
-    const st = lineStatus(L);
-    n.ck.className = 'fck ' + st; n.ck.hidden = !st || st === 'na';
-    n.el.classList.toggle('claude', L.by === 'claude');
-    n.el.classList.toggle('bad', st === 'fail');
+  const V = objViews(), {views, idx} = V, vs = [...views.values()];
+  $('#fempty').hidden = vs.length > 0;
+  for (const [id, n] of fnodes) if (!views.has(id)) { n.el.remove(); fnodes.delete(id); }
+  for (const v of vs) {
+    let n = fnodes.get(v.o.id);
+    if (!n) { n = makeNode(v.o); fnodes.set(v.o.id, n); fworld.append(n.el); }
+    fillNode(n, v, idx);
   }
   for (const n of fnodes.values()) { n.w = n.el.offsetWidth; n.h = n.el.offsetHeight; }
-  // Place boxes: stored places first, then the rest in sheet order.
+  // Place boxes: stored places first, then the rest, each under what it is built from.
+  const order = [], seen = new Set();
+  const visit = v => { if (seen.has(v.o.id)) return; seen.add(v.o.id); for (const u of v.uses) visit(views.get(u.o)); order.push(v); };
+  vs.forEach(visit);
   const placed = [];
   const hits = (x, y, n) => placed.find(p => x < p.x + p.w + 24 && p.x < x + n.w + 24 && y < p.y + p.h + 24 && p.y < y + n.h + 24);
-  for (const L of vis) { const n = fnodes.get(L.id); if (L.g) { n.x = L.g.x; n.y = L.g.y; placed.push(n); } }
-  for (const L of vis) {
-    if (L.g) continue;
-    const n = fnodes.get(L.id), from = depsOf(L, vis).ids.map(id => fnodes.get(id)).filter(p => placed.includes(p));
+  for (const v of order) { const n = fnodes.get(v.o.id); if (v.o.g) { n.x = v.o.g.x; n.y = v.o.g.y; placed.push(n); } }
+  for (const v of order) {
+    if (v.o.g) continue;
+    const n = fnodes.get(v.o.id), from = v.uses.map(u => fnodes.get(u.o)).filter(p => placed.includes(p));
     let x, y;
     if (from.length) { y = Math.max(...from.map(p => p.y + p.h)) + GAP; x = from.reduce((a, p) => a + p.x + p.w / 2, 0) / from.length - n.w / 2; }
-    else { x = 0; y = 0; }  // a line that follows from nothing starts a new column at the top
+    else { x = 0; y = 0; }  // an object built from nothing (a given, a theorem) goes in the top row
     for (let k = 0, p; k < 200 && (p = hits(x, y, n)); k++) x = p.x + p.w + 40;
     n.x = Math.round(x); n.y = Math.round(y); placed.push(n);
   }
   for (const n of fnodes.values()) n.el.style.transform = `translate(${n.x}px,${n.y}px)`;
-  drawEdges(vis);
+  drawEdges(V);
   if (!viewSaved && fnodes.size) { viewSaved = true; fit(); }
 }
 function edgePath(a, b) {
@@ -1300,34 +2293,21 @@ function edgePath(a, b) {
   return {d: `M${sx},${sy} C${sx},${sy + dy} ${tx},${ty - dy} ${tx},${ty}`, mx: (sx + tx) / 2, my: (sy + 3 * (sy + dy) + 3 * (ty - dy) + ty) / 8};
 }
 function svgEl(tag, attrs) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
-function drawEdges(vis) {
-  vis = vis || visible();
+function drawEdges(V) {
+  const {views, idx} = V || objViews();
   fpaths.replaceChildren();
-  fworld.querySelectorAll('.fdel').forEach(b => b.remove());
-  for (const L of vis) {
-    const {ids, auto} = depsOf(L, vis), b = fnodes.get(L.id);
-    for (const id of ids) {
-      const a = fnodes.get(id); if (!a || !b) continue;
-      const p = edgePath(a, b), sel = selEdge && selEdge.from === id && selEdge.to === L.id;
-      fpaths.append(svgEl('path', {d: p.d, class: 'e' + (auto ? ' auto' : '') + (sel ? ' sel' : ''), 'marker-end': 'url(#farrow)'}));
-      const hit = svgEl('path', {d: p.d, class: 'hit'}); hit.dataset.from = id; hit.dataset.to = L.id;
-      fpaths.append(hit);
-      if (sel) {
-        const del = el('button', 'fdel', 'Remove link'); del.type = 'button';
-        del.style.left = p.mx + 'px'; del.style.top = p.my + 'px';
-        del.addEventListener('click', () => { setDeps(lines.get(L.id), ids.filter(x => x !== id)); selEdge = null; });
-        fworld.append(del);
-      }
+  fworld.querySelectorAll('.flabel').forEach(b => b.remove());
+  for (const v of views.values()) {
+    const b = fnodes.get(v.o.id); if (!b) continue;
+    for (const u of v.uses) {
+      const a = fnodes.get(u.o); if (!a) continue;
+      const p = edgePath(a, b);
+      const thm = objs.get(u.o).role === 'theorem';
+      fpaths.append(svgEl('path', {d: p.d, class: 'e' + (thm ? ' thm' : ''), 'marker-end': 'url(#farrow)'}));
+      const k = lineNo(idx, u.at);
+      if (k) { const lab = el('span', 'flabel', `(${k})`); lab.style.left = p.mx + 'px'; lab.style.top = p.my + 'px'; fworld.append(lab); }
     }
   }
-}
-function setDeps(L, ids) { if (!L) return; L.dep = [...new Set(ids)]; touch(L, true); flowQueue(); }
-function linkLines(fromId, toId) {
-  const vis = visible(), T = lines.get(toId);
-  // A link from a line to one it already rests on would make a loop.
-  const seen = new Set(), stack = [fromId];
-  while (stack.length) { const id = stack.pop(); if (id === toId) { fmsg('That link would make a loop.'); return; } if (seen.has(id)) continue; seen.add(id); const L = lines.get(id); if (L) stack.push(...depsOf(L, vis).ids); }
-  setDeps(T, [...depsOf(T, vis).ids, fromId]);
 }
 function applyView() {
   fworld.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
@@ -1358,8 +2338,7 @@ const local = e => { const r = fview.getBoundingClientRect(); return {x: e.clien
 const toWorld = p => ({x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k});
 function bindFlow() {
   fview.addEventListener('pointerdown', e => {
-    if (e.target.closest('.fdel')) return;
-    if (e.target.classList.contains('hit')) { selEdge = {from: e.target.dataset.from, to: e.target.dataset.to}; drawEdges(); return; }
+    if (e.target.closest('button')) return;   // history toggles, line links
     fview.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
     if (pointers.size === 2) {
@@ -1368,12 +2347,8 @@ function bindFlow() {
       drag = {type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, k0: view.k, w: toWorld(mid)};
       return;
     }
-    if (selEdge) { selEdge = null; drawEdges(); }
     const node = e.target.closest('.fnode');
-    if (e.target.closest('.fdot')) {
-      const path = svgEl('path', {class: 'e temp', 'marker-end': 'url(#farrow)'}); fpaths.append(path);
-      drag = {type: 'link', from: node.dataset.id, path, over: null};
-    } else if (node) {
+    if (node) {
       const n = fnodes.get(node.dataset.id);
       drag = {type: 'node', id: node.dataset.id, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y, moved: false};
     } else {
@@ -1397,14 +2372,6 @@ function bindFlow() {
       if (!n || !drag.moved) return;
       n.x = Math.round(drag.ox + dx); n.y = Math.round(drag.oy + dy);
       n.el.style.transform = `translate(${n.x}px,${n.y}px)`; drawEdges();
-    } else if (drag.type === 'link') {
-      const a = fnodes.get(drag.from), w = toWorld(local(e)); if (!a) return;
-      const sx = a.x + a.w / 2, sy = a.y + a.h;
-      drag.path.setAttribute('d', `M${sx},${sy} C${sx},${sy + 40} ${w.x},${w.y - 40} ${w.x},${w.y}`);
-      const over = document.elementFromPoint(e.clientX, e.clientY), t = over && over.closest('.fnode');
-      if (drag.over && drag.over !== t) drag.over.classList.remove('target');
-      drag.over = t && t.dataset.id !== drag.from ? t : null;
-      if (drag.over) drag.over.classList.add('target');
     }
   });
   const end = e => {
@@ -1414,13 +2381,12 @@ function bindFlow() {
     if (d.type === 'pinch') { if (!pointers.size) { drag = null; saveView(); } return; }
     drag = null; fview.classList.remove('panning');
     if (d.type === 'pan') saveView();
-    else if (d.type === 'node' && d.moved) { const L = lines.get(d.id), n = fnodes.get(d.id); if (L && n) { L.g = {x: n.x, y: n.y}; touch(L, true); } }
+    else if (d.type === 'node' && d.moved) { const o = objs.get(d.id), n = fnodes.get(d.id); if (o && n) { o.g = {x: n.x, y: n.y}; saveObj(o); } }
     else if (d.type === 'node') {
       // Pointer capture keeps dblclick from reaching the box, so a second tap within 400 ms counts as one.
-      if (lastTap && lastTap.id === d.id && e.timeStamp - lastTap.t < 400) { lastTap = null; openInSheet(d.id); }
+      if (lastTap && lastTap.id === d.id && e.timeStamp - lastTap.t < 400) { lastTap = null; openObj(d.id); }
       else lastTap = {id: d.id, t: e.timeStamp};
     }
-    else if (d.type === 'link') { d.path.remove(); if (d.over) { d.over.classList.remove('target'); linkLines(d.from, d.over.dataset.id); } }
   };
   fview.addEventListener('pointerup', end);
   fview.addEventListener('pointercancel', end);
@@ -1436,40 +2402,40 @@ function bindFlow() {
   $('#fz-out').addEventListener('click', () => center(0.8));
   $('#fz-fit').addEventListener('click', fit);
   $('#f-arrange').addEventListener('click', () => {
-    for (const L of lines.values()) if (L.g) { L.g = null; touch(L, true); }
+    for (const o of objs.values()) if (o.g) { o.g = null; saveObj(o); }
     renderFlow(); fit();
   });
-  document.addEventListener('keydown', e => {
-    if (!flowOn || e.target.closest('input, textarea')) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selEdge) {
-      e.preventDefault();
-      const T = lines.get(selEdge.to); if (T) setDeps(T, depsOf(T, visible()).ids.filter(x => x !== selEdge.from));
-      selEdge = null;
-    } else if (e.key === 'Escape' && selEdge) { selEdge = null; drawEdges(); }
-  });
   window.addEventListener('hashchange', route);
-  window.addEventListener('resize', () => { const top = document.querySelector('.top').getBoundingClientRect().bottom + 'px'; flowEl.style.setProperty('--flow-top', top); $('#leanv').style.setProperty('--flow-top', top); });
+  window.addEventListener('resize', placeViews);
 }
-// Three views share the header: the sheet, the flowchart (#flow) and Lean (#lean).
+// The graph and Lean views start where the header ends, which moves when the header rewraps.
+function placeViews() { const top = document.querySelector('.top').getBoundingClientRect().bottom + 'px'; for (const e of [flowEl, $('#leanv'), $('#scratch')]) e.style.setProperty('--flow-top', top); }
+// Four views share the header: the sheet (with the object table), the scratch canvas (#scratch), the
+// object graph (#flow) and Lean (#lean).
 function setView(v) {
   if (v === 'lean' && $('#leanbtn').hidden) v = 'sheet';
-  flowOn = v === 'flow'; leanOn = v === 'lean';
-  flowEl.hidden = !flowOn; $('#leanv').hidden = !leanOn; document.querySelector('main').hidden = v !== 'sheet';
-  flowBtn.textContent = flowOn ? 'Sheet' : 'Flowchart'; flowBtn.href = flowOn ? '#' : '#flow';
+  flowOn = v === 'flow'; leanOn = v === 'lean'; scOn = v === 'scratch';
+  flowEl.hidden = !flowOn; $('#leanv').hidden = !leanOn; $('#scratch').hidden = !scOn; $('#work').hidden = v !== 'sheet';
+  flowBtn.textContent = flowOn ? 'Sheet' : 'Graph'; flowBtn.href = flowOn ? '#' : '#flow';
+  $('#scbtn').textContent = scOn ? 'Sheet' : 'Scratch'; $('#scbtn').href = scOn ? '#' : '#scratch';
   $('#leanbtn').textContent = leanOn ? 'Sheet' : 'Lean'; $('#leanbtn').href = leanOn ? '#' : '#lean';
-  const top = document.querySelector('.top').getBoundingClientRect().bottom + 'px';
-  if (v === 'sheet') { const L = lines.get(activeId); if (L) grow(L.el.ta); return; }
-  if (flowOn) { flowEl.style.setProperty('--flow-top', top); applyView(); renderFlow(); }
-  if (leanOn) { $('#leanv').style.setProperty('--flow-top', top); leanLoad(); }
+  placeViews();
+  // The object table sits beside the sheet, the graph or the scratch canvas.
+  const objsEl = $('#objs');
+  if (flowOn) $('#fbody').append(objsEl); else if (scOn) $('#scbody').append(objsEl); else if (objsEl.parentNode !== $('#work')) $('#work').append(objsEl);
+  if (!scOn) scEndEdit();
+  if (v === 'sheet') return;
+  if (flowOn) { applyView(); renderFlow(); }
+  if (scOn) scOpen();
+  if (leanOn) leanLoad();
 }
-function route() { setView(location.hash === '#flow' ? 'flow' : location.hash === '#lean' ? 'lean' : 'sheet'); }
+function route() { const h = location.hash; setView(h === '#flow' ? 'flow' : h === '#lean' ? 'lean' : h === '#scratch' ? 'scratch' : 'sheet'); }
 function openInSheet(id) {
-  if (location.hash === '#flow' || location.hash === '#lean') history.pushState(null, '', location.pathname + location.search);
+  if (location.hash === '#flow' || location.hash === '#lean' || location.hash === '#scratch') history.pushState(null, '', location.pathname + location.search);
   setView('sheet');
-  const L0 = lines.get(id);
-  if (L0 && !curPath().includes(L0)) setCur(brOf(L0));
-  activate(id, true);
-  const L = lines.get(id); if (L) L.el.row.scrollIntoView({block: 'center'});
+  const L = lines.get(id); if (!L) return;
+  L.el.row.scrollIntoView({block: 'center'});
+  L.el.row.classList.add('hl'); setTimeout(() => L.el.row.classList.remove('hl'), 2000);
 }
 
 /* ---------- Lean (served by server.js with a Lean workspace only) ---------- */
@@ -1713,7 +2679,7 @@ function bindProjects() {
 
 /* ---------- start ---------- */
 async function init() {
-  bind(); bindFlow();
+  bind(); bindFlow(); bindObjs(); bindScratch();
   try { setTier(localStorage.getItem(LS_TIER)); } catch (e) { setTier('default'); }
   const c = window.claude;
   if (!c || typeof c.use !== 'function') {

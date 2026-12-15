@@ -1,8 +1,10 @@
 # Proof scratchpad
 
-A shared math scratch sheet. The person types LaTeX on numbered lines, each line
-compiles live with KaTeX, and Claude writes or checks the next step on request.
-Every step Claude writes is tested numerically with math.js where possible.
+A proof workspace. The person works on a free-form Scratch canvas (handwriting
+and typed LaTeX), asks Claude for granular help there, and chooses which work
+goes onto the sheet: a read-only, numbered, linear skeleton of the proof that
+feeds the object table, the graph and Lean. Claude's rewrites are tested
+numerically with math.js where possible.
 
 This file is the handoff from the claude.ai chat where the prototype was built.
 It replaces the chat history: a new session needs nothing else.
@@ -12,7 +14,13 @@ It replaces the chat history: a new session needs nothing else.
 The person does proofs by hand on an iPad and wants to check an expansion or
 identity without typing a full prompt. The long-term goal is a workspace where
 they handwrite and Claude fills in the next line. Handwriting recognition was
-set aside; version 1 is typed LaTeX.
+set aside at first; version 1 was typed LaTeX. Handwriting came back with a
+Wacom tablet, and the canvas became the one place the person writes. The
+person's design rules: Claude is a calculator and checker, not the author
+(terse, request-scoped answers; words in a side chat); the canvas is the only
+place to edit; the sheet only curates (order, what stays) and is what Lean and
+the object table read; handwriting is read by Claude, not a separate OCR or
+stroke-based recognizer (the person's handwriting is untidy).
 
 ## Layout
 
@@ -64,7 +72,12 @@ read the subscription's OAuth token and call the API with it directly, which
 the subscription terms do not allow for other apps. Fast maps to
 `sonnet`/`low` effort, Careful to `opus`/`high`. The server listens on
 127.0.0.1 only and refuses requests whose Host or Origin is not itself, so
-other websites cannot spend the subscription.
+other websites cannot spend the subscription. A request may carry
+`images: [{type: "image/png", data: base64}]` (up to 4; the body limit is
+8 MB): the server then runs the CLI with `--input-format stream-json` and
+sends one user message with image blocks before the text. That is how
+handwriting reaches Claude. Ollama gets them as `images` on the message, and
+OpenAI-style servers as `image_url` content parts. Both need a vision model.
 
 Other models (server only): the page's Model dialog stores
 `{kind: "ollama"|"openai", url, model, key?}` in `localStorage`
@@ -94,7 +107,7 @@ reports `proved` / `sorry` / `error` plus per-step status from the `-- (k)`
 marks, saved beside the file as `<attempt>.json` (with the sheet lines it was
 made from, so badges hide when a line changes). `?check=1` recompiles
 without Claude. In the page Lean is its own view (`#lean`, like `#flow`; `setView` switches
-sheet / flow / lean): a read-only copy of the attempt with per-line badges
+sheet / flow / lean): a read-only copy of the sheet with per-line badges
 (`leanBadges`) beside the file and compiler messages. A whole-Mathlib import costs ~30 s per compile here; specific
 imports ~5 s. Runs stop after 15 minutes.
 
@@ -170,58 +183,151 @@ The published artifact: https://claude.ai/artifact/R3pwyk58xajFVnuW1dwN54
   mixed-sign random points. Results: `pass`, `pos` (holds for positive values
   only), `fail` (with a counterexample), `na`. Uses a math.js instance with
   `import`, `evaluate`, `parse`, `simplify`, `derivative` disabled.
-- Lines: `makeRow`, `paint`, `activate`, `addLine`, `removeLine`. The toolbar
-  (instruction box and Delete line) is one DOM node that moves into the active
-  line. There are no preset action or symbol buttons, by request. Claude is
-  asked through the instruction box, Ctrl/⌘+Enter (next step) and
-  Ctrl/⌘+Shift+Enter (check this line). The instruction box clears after each
-  successful reply. A new sheet starts with one blank line, with no example.
+- Lines (read-only): `makeRow`, `paint`, `addLine`, `removeLine`. A row shows
+  its line and, on hover (always on touch), curation tools in `.rtools`: move
+  up/down (`moveLine` swaps `pos`), Canvas (`scShowSrc`: selects the line's
+  work on the canvas and centres it) and × (take off the sheet; the canvas
+  keeps the work). There is no textarea, toolbar, Enter/⌘Enter handling or
+  sheet-side Claude step any more; that all happens on the canvas. There are
+  no preset action or symbol buttons, by request. Blank lines left by the old
+  editor are removed when the sheet opens. Clear sheet removes every line and
+  object but not the canvas.
+- Line `src`: `{ids, g, sig, ink?}`, the canvas items it was made from. A
+  line from one typed block (`isBlockLine`) follows the block: `srcSync`
+  (queued by `saveSc`/`dropSc`/merges) copies the block's text, author and
+  numeric check into the line and queues an objects read. Lines transcribed
+  from handwriting share `g`; when any of their items change (`srcSig`, a
+  translation-invariant signature) or vanish, `paintSrc` shows a notice with
+  Re-read, which runs `scToSheet(ids, g)` and replaces the group's lines in
+  place. Changed ink is not re-read automatically, to avoid a read per stroke.
 - Saving: `touch` debounces, `flush` writes one whole document per line,
   `enqueue` keeps one write at a time per document. `onSnap`/`applyRemote`
   merge remote changes and never overwrite a focused or unsaved field.
-- Claude: `buildPrompt` sends the sheet plus a task, and tells Claude to write
-  lines in the same text-plus-math format. `asLine` wraps a bare-math reply in
-  `\[…\]`. The reply is line-based
-  (`LATEX:`, `NOTE:`, `A:`, `B:`, and `VERDICT:` for checks), not JSON, because
-  LaTeX backslashes break JSON escaping. `A` and `B` are the math.js
-  expressions the page then tests.
+- Claude: prompts tell Claude to write in the sheet's text-plus-math format.
+  `asLine` wraps a bare-math reply in `\[…\]`. Replies are line-based, not
+  JSON, because LaTeX backslashes break JSON escaping. `parseReply` reads
+  `LATEX:`/`NOTE:`/`A:`/`B:` and object ops; `AB_RULES` describes the math.js
+  `A`/`B` pair the page tests. Old lines may still carry `rev` (an earlier
+  check), shown read-only with Dismiss.
 - `ck.f` and `rev.f` store the LaTeX a check was made for, so a check is hidden
   once the line is edited.
-- Flowchart (`#flow`, the Flowchart/Sheet link in the header): the same lines
-  as boxes on a pan-and-zoom canvas. `dep` lists the ids a line follows from;
-  without it, a line follows from the non-empty line above. `g` is a box's
-  place once dragged; other boxes go under what they follow from (or at the
-  top), shifted right past any overlap (`renderFlow`). Linking refuses loops.
-  Arrange clears every `g`. `paint` and `detach` call `flowQueue`, which
-  re-renders on the next frame while the view is open. Pointer capture
-  swallows `dblclick`, so a double tap is detected in the pointer handler.
-  The view (pan and zoom) is per browser, in `localStorage`. The prompt marks
-  explicit links as `[person; follows from (2), (4)]`.
-- Attempts (branches): a line's `br` names the attempt it belongs to (none is
-  the main line); an attempt record says which line it starts `from`. The sheet
-  shows one path (`pathOf(cur)`): the main line up to the fork on the way, then
-  that attempt's lines, and so on; other rows are hidden, so the CSS counter
-  numbers the path. `cur` is per viewer in `localStorage`. Split here
-  (`splitAt`) moves the rest of the line's own attempt into a new attempt and
-  continues fresh; chips under a fork line switch attempts; the bar above the
-  sheet renames, marks (Open / Dead end / Works), promotes (`promote` swaps an
-  attempt with the lines it replaced) or deletes an attempt and its
-  sub-attempts. A line where attempts start cannot be deleted. `addLine`
-  gives a new line the attempt of the line after it on screen, else `cur`.
-  Claude gets the shown path as SHEET plus up to 4 set-aside attempts from
-  lines above the anchor under OTHER ATTEMPTS. The flowchart shows every
-  attempt, numbers each line along its own path, and fades dead ends.
+- Objects (the person's design: the proof as objects whose definitions live in a
+  table and evolve, not as a chain of lines). Stored in the same collection /
+  sheet.json as `{kind: "obj", pos: -1, n, role, sym, hist: [{line, def, why}],
+  uses: [{o, at}], by, g?}`. Roles: given, goal, def, choice, theorem, claim.
+  `n` is the display key `O<n>`. `hist` is the object's versions: the line
+  that introduced it, then each line that changed it (a tightened δ stays one
+  object). `uses` are "built from" links, `at` being the line that made the
+  link (null when drawn by hand). `objViews(path)` shows each object as the
+  current attempt sees it: only entries whose line is on the path, in path
+  order, the last one being the current statement; an object with none is
+  hidden. Claude keeps the table through line-based ops, fields split by `;;`
+  (LaTeX uses `|`): `NEW: O<n> ;; role ;; symbol ;; statement ;; uses … ;; why`,
+  `SET: O<n> ;; statement ;; uses … ;; why`, `DROP: O<n>`, `AT: (k)`, or `NONE`,
+  parsed by `parseReply` into `ops` and applied by `applyOps` (two passes, so
+  a reply can link objects it creates; links that would loop are skipped; a
+  NEW theorem whose name is already in the table is reused). Lines that arrive
+  on the sheet (or change through `src`) go into `objWait` and are read in one
+  request (`pumpObj`, one at a time, Fast tier, prompt from `buildObjPrompt`).
+  A line's `ob` is the text it was last read at, so unchanged lines are not
+  read again. Every prompt includes the table as OBJECTS. Taking a line off
+  calls `forgetLine` (drops its entries and links, and objects only it made).
+  The table is read-only (no Add/Edit/Delete): fix the work on the canvas, or
+  press Rebuild. Objects with `by: "you"` from the old editor are kept.
+  The table is an aside beside the sheet (`#objs`, toggled by Objects, open
+  state in `localStorage`; a 300 px column below 1100 px wide, and a drawer
+  over the right side, with a close button, below 880 px). `setView` moves the
+  same aside into `#fbody` beside the canvas while the graph is shown. Opening
+  or closing it rewraps the header, so `placeViews` re-measures where the graph
+  and Lean views start.
+- Object graph (`#flow`, the Graph/Sheet link in the header): the objects of
+  the current attempt as boxes on a pan-and-zoom canvas, arrows for `uses`
+  labelled with the line, dashed from theorems. It replaced the earlier
+  line-by-line flowchart. A box's `g` is its place once dragged; other boxes go
+  under what they are built from (in dependency order), or in the top row,
+  shifted right past any overlap (`renderFlow`). Links are Claude's only (no
+  drawing or removing them by hand); dragging boxes and Arrange (clears every
+  `g`) are layout and stay. `objQueue` re-renders the
+  table and `flowQueue` the graph on the next frame. Pointer capture swallows
+  `dblclick`, so a double tap is detected in the pointer handler (it calls
+  `openObj`). Buttons inside boxes skip the pan/drag handler. The view (pan and
+  zoom) is per browser, in `localStorage`. Lines still keep `dep` and `g` from
+  the old flowchart; the prompt still marks `dep` as `[person; follows from
+  (2), (4)]`, though nothing in the page sets it any more.
+- Attempts (branches): retired; the canvas holds alternatives now. The data
+  model remains (`br` on lines, `kind: "branch"` records, `pathOf`), but `cur`
+  is always `''`, so the sheet shows the main line. A project that still has
+  attempts gets a bar (`renderBranchBar`) whose Move to the canvas
+  (`attemptsToCanvas`) turns each attempt into a column of typed blocks (a
+  title, then its lines) right of the canvas's work, then deletes the
+  attempt's lines and records.
+- Scratch canvas (`#scratch`, the Scratch link): the person's real working
+  space. The sheet is the linear write-up and the graph the summary; this is
+  where non-linear work happens. It is one unbounded page per project. Items
+  are stored beside the lines as `{kind: "sc", pos: -1, t: "ink", s: [x, y, p,
+  …], by}` (one stroke) or `{kind: "sc", t: "tex", x, y, tex, by, via?}` (a
+  typed or Claude block), in world pixels, in the `scr` Map. Ink is drawn on a
+  canvas layer redrawn per frame (`scDrawInk`, strokes off screen skipped by
+  bounding box). Blocks are KaTeX DOM in `#scworld` (transformed), sized
+  `max-content` up to 560 px. Tools: pen (the eraser end or side button
+  erases), eraser, text (click to type, ⌘Enter or Esc ends), select (box
+  select, move, Delete, double-click to edit; a single selected block gets
+  Edit / Add to sheet / Delete) and hand. Space+drag, two-finger scroll, touch
+  and the middle button pan; ⌘/Ctrl+wheel and pinch zoom. P/E/T/V/H switch
+  tools. Undo/redo (`scSnap`/`scRestore`) keep up to 60 whole-canvas
+  snapshots. The prompt box at the bottom calls `scAskClaude`. The region
+  (`scRegion`: the selection box, else the selected items plus a margin, else
+  the screen minus the prompt strip) is trimmed to its work by `scCrop`, with
+  room right and below for the answer. A PNG goes only when the region holds
+  the person's ink; otherwise the blocks travel as text in the same pixel
+  frame, and then any `sample` can answer (the artifact too). Pictures are at
+  most `SC_MAX` (1000) px a side and never enlarged (Claude bills about
+  w·h/750 tokens); `inkBoost` thickens strokes when scaled down. Person ink is
+  black and Claude's magenta; typed blocks are outlined
+  boxes labelled T1… with their LaTeX listed in the prompt, since KaTeX cannot
+  be drawn into the canvas. The prompt also carries the sheet, the objects and
+  the last 4 exchanges. The person's rule for this project: Claude is a
+  calculator and checker, not the author. On the canvas it writes math only
+  (at most a two- or three-word label), does exactly what was asked, and adds
+  no steps, examples or directions. Words go in `SAY:` (at most 3 sentences),
+  shown in the chat panel above the prompt box (`#sclog`, toggled by Chat; the
+  history is kept per project in `localStorage`, last 40). A question in words
+  gets an answer in the chat with nothing drawn. If the answer would not fit in
+  one short block and 3 sentences, or would need an assumption the canvas does
+  not show, Claude replies only `ASK:` with a clarifying question; nothing is
+  drawn and the chat opens. A long answer is treated as a sign it is jumping
+  ahead. Claude replies with `SAY:` (`NOTE:` is also accepted), `BLOCK: x y`
+  (block lines follow), `CHECK: A ;; B` after a block that rewrites an
+  expression (stored as the block's `ck` with `f` = its text, and shown as the
+  usual check pill under it; it travels to the sheet with the block),
+  `MARK: x y w h` (circle) and `ARROW: x1 y1 x2 y2`, all in image pixels. `scParse` reads them; blocks are mapped back to world coordinates
+  and pushed down or right past anything they would cover (`scPlace`). Marks
+  and arrows become Claude-coloured ink. Uses the header's Fast/Careful tier.
+  Canvas → sheet is manual, by the person's choice, since the canvas holds
+  dead ends: a box selection holding work gets a bar with Add to sheet /
+  Delete (`#scselbar`, screen pixels), and a single block's bar has Add to
+  sheet too. `scToSheet` makes each typed block its own linked line (blocks
+  already on the sheet are skipped). With the person's ink in the selection it
+  sends a PNG of only the selected items (Fast) and asks for a faithful
+  transcription as `LINE:` lines in reading order plus a `NOTE:` on doubtful
+  marks; ink already on the sheet is refused with a pointer to Re-read.
+  `scSheetAppend` adds the lines after the last non-empty line (or in place of
+  a Re-read group) and queues them for one objects read, so the objects table
+  and the graph pick them up. Merges from elsewhere leave alone the
+  block being typed and items being drawn or dragged (`scBusyIds`).
 - Local mode stores each line's id with it, so links survive a reload. Changes
-  made in another tab (for example the flowchart open in its own tab) are
+  made in another tab (for example the graph open in its own tab) are
   merged by `mergeSaved`: through a `storage` listener for the browser sheet,
   and through a `BroadcastChannel` for a project.
 
 ## Known gaps and next steps
 
-1. Handwriting: a pen area whose strokes Claude reads into LaTeX. In the
-   artifact this needs `sample` declared with `images: true`.
-2. The sheet is a vertical list of lines, not a free-form canvas.
+1. Reading handwriting works only through server.js. In the artifact it needs
+   `sample` declared with `images: true`; typed-only questions work there.
+2. Scratch canvas next steps: reading each piece of ink once and reusing the
+   text (images only for new or doubtful ink), and Claude answering in
+   handwriting-like ink.
 3. The numeric check trusts that `A`/`B` match the displayed LaTeX. A
    LaTeX-to-math.js converter would close that gap.
-4. Projects exist only with server.js; the artifact and the page opened from disk keep one sheet. No history or undo inside the app.
+4. Projects exist only with server.js; the artifact and the page opened from disk keep one sheet. Undo exists on the canvas only; the sheet has none.
 5. Sums, integrals, limits and derivatives are not numerically checked.

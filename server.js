@@ -116,7 +116,9 @@ function errorCode(text) {
   return 'failed';
 }
 
-function sample(req, res, prompt, tier, project) {
+// images: [{type: 'image/png', data: base64}], e.g. handwriting to transcribe. The CLI takes them as image
+// blocks in a stream-json user message.
+function sample(req, res, prompt, tier, project, images) {
   res.writeHead(200, {'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store'});
   const send = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
   const dir = projectDir(project), ctx = dir && path.join(dir, 'context');
@@ -126,6 +128,7 @@ function sample(req, res, prompt, tier, project) {
   const args = ['-p', ...(TIERS[tier] || TIERS.default), ...tools, '--setting-sources', '', '--strict-mcp-config',
     '--disable-slash-commands', '--no-session-persistence', '--system-prompt', SYSTEM,
     '--output-format', 'stream-json', '--include-partial-messages', '--verbose'];
+  if (images.length) args.push('--input-format', 'stream-json');
   // With no context files, a scratch directory as cwd keeps this repo and its CLAUDE.md out of the prompt.
   const child = spawn('claude', args, {cwd: files.length ? ctx : os.tmpdir(), stdio: ['pipe', 'pipe', 'pipe']});
   let buf = '', text = '', stderr = '', finished = false, limited = false;
@@ -153,7 +156,8 @@ function sample(req, res, prompt, tier, project) {
   child.on('close', code => finish(limited ? {error: 'rate_limited', reason: 'usage_limit'}
     : {error: errorCode(stderr), message: (stderr.trim() || 'claude exited with code ' + code).slice(0, 300)}));
   res.on('close', () => { if (!finished) child.kill(); });  // the page pressed Stop
-  child.stdin.end(prompt);
+  child.stdin.end(!images.length ? prompt : JSON.stringify({type: 'user', message: {role: 'user', content: [
+    ...images.map(i => ({type: 'image', source: {type: 'base64', media_type: i.type, data: i.data}})), {type: 'text', text: prompt}]}}) + '\n');
 }
 
 /* ---------- MCP: tools for other models ---------- */
@@ -263,7 +267,7 @@ const authHeaders = b => Object.assign({'Content-Type': 'application/json'}, b.k
 // Thinking models (deepseek-r1, qwen3, …) write <think>…</think> before the answer; that part is not the reply.
 const visible = raw => raw.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\s+/, '');
 
-async function otherSample(req, res, prompt, b, project) {
+async function otherSample(req, res, prompt, b, project, images) {
   res.writeHead(200, {'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store'});
   const send = o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
   const finish = o => { send(o); res.end(); };
@@ -274,14 +278,18 @@ async function otherSample(req, res, prompt, b, project) {
   const ollama = b.kind === 'ollama';
   const {tools} = b.tools === false ? {tools: []} : await mcpTools();
   const system = SYSTEM + (tools.length ? ' You may call the available tools first, for example to search the web or read a PDF, when that would make the step more reliable; then give the reply.' : '');
-  const messages = [{role: 'system', content: system}, {role: 'user', content: prompt}];
+  // Images need a vision model: Ollama takes them beside the text, OpenAI-style servers as content parts.
+  const user = !images.length ? {role: 'user', content: prompt}
+    : ollama ? {role: 'user', content: prompt, images: images.map(i => i.data)}
+    : {role: 'user', content: [{type: 'text', text: prompt}, ...images.map(i => ({type: 'image_url', image_url: {url: `data:${i.type};base64,${i.data}`}}))]};
+  const messages = [{role: 'system', content: system}, user];
   const fnTools = tools.map(t => ({type: 'function', function: {name: t.full, description: t.description.slice(0, 1000), parameters: t.schema}}));
   const ctl = new AbortController();
   res.on('close', () => ctl.abort());  // the page pressed Stop
   let useTools = fnTools.length > 0;
   for (let round = 0; round < 8; round++) {
     // Ollama's default context window is small; size it to the conversation (about 3 characters a token).
-    const chars = messages.reduce((n, m) => n + String(m.content || '').length, 0);
+    const chars = messages.reduce((n, m) => n + (typeof m.content === 'string' ? m.content.length : 2000), 0);
     const numCtx = Math.min(32768, Math.max(8192, Math.ceil(chars / 3 / 1024) * 1024 + 4096));
     const body = {model: b.model, messages, stream: true};
     if (ollama) body.options = {num_ctx: numCtx};
@@ -597,11 +605,13 @@ http.createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/sample') {
     if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415).end(); return; }
     let body;
-    try { body = JSON.parse((await readBody(req, 512 * 1024)).toString('utf8')); } catch (e) { res.writeHead(400).end(); return; }
+    try { body = JSON.parse((await readBody(req, 8 * 1024 * 1024)).toString('utf8')); } catch (e) { res.writeHead(400).end(); return; }
     if (!body || typeof body.prompt !== 'string' || !body.prompt.trim()) { res.writeHead(400).end(); return; }
+    const images = (Array.isArray(body.images) ? body.images : []).slice(0, 4)
+      .filter(i => i && /^image\/(png|jpeg|webp|gif)$/.test(i.type) && typeof i.data === 'string' && i.data.length < 6e6 && /^[A-Za-z0-9+/]+=*$/.test(i.data));
     const b = body.backend;
-    if (b && typeof b === 'object' && (b.kind === 'ollama' || b.kind === 'openai')) { otherSample(req, res, body.prompt, b, body.project); return; }
-    sample(req, res, body.prompt, body.tier, body.project); return;
+    if (b && typeof b === 'object' && (b.kind === 'ollama' || b.kind === 'openai')) { otherSample(req, res, body.prompt, b, body.project, images); return; }
+    sample(req, res, body.prompt, body.tier, body.project, images); return;
   }
   res.writeHead(404).end();
 }).listen(PORT, '127.0.0.1', () => console.log(`Proof scratchpad: http://127.0.0.1:${PORT}/\nProjects folder: ${PROJECTS_DIR}`));
