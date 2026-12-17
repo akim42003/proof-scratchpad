@@ -11,6 +11,7 @@
     "package": "node app/package.js"
   },
   "dependencies": {
+    "codemirror": "^5.65.21",
     "katex": "0.16.9",
     "mathjs": "12.4.1"
   },
