@@ -7,6 +7,8 @@
 <meta name="claude:search" content="A shared math scratch sheet. You type LaTeX on numbered lines and each line compiles as you type. Claude can write the next step, expand, simplify, factor or check a line, and each step is spot-checked numerically. Also called a derivation sheet, LaTeX notebook or algebra checker.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/dialog/dialog.css">
 <style>
 /* Layout idea: one ruled sheet of numbered lines, equation numbers at the right as in typeset math; the tools sit inside the line being worked on. */
 :root{--paper:#eef1f5;--sheet:#fff;--lift:#f6f8fb;--ink:#16202b;--muted:#5b6978;--rule:#dbe2ea;--accent:#2752c9;--pen:#9c2f72;--pen-ink:#fff;--ok:#18794a;--warn:#8a5a00;--bad:#b9322a;
@@ -26,29 +28,82 @@ button{cursor:pointer}
 <body>
 
 <style>
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;max-width:860px;margin:0 auto;padding:14px 16px 6px}
-.brand{display:flex;align-items:baseline;gap:12px;flex:1 1 auto;min-width:0}
-.brand h1{margin:0;font:400 1.5rem/1.2 var(--display);letter-spacing:.01em;text-wrap:balance}
-.projsel{min-width:0;max-width:16rem;min-height:32px;padding:4px 8px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:500 .875rem/1.2 var(--body);align-self:center}
+:root{--bar:60px;--float:0 1px 3px rgb(13 26 46 / .06),0 6px 22px rgb(13 26 46 / .09)}
+html{scroll-padding-top:calc(var(--bar) + 12px)}
+.top{position:sticky;top:0;z-index:10;height:var(--bar);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:14px;padding:0 18px;background:var(--sheet);border-bottom:1px solid var(--rule)}
+.brand,.brand h1,.tools,.tools>button,.views,.views a{display:flex;align-items:center}
+.brand{gap:12px;min-width:0}
+.brand h1{margin:0;gap:9px;font:500 1.23rem/1 var(--display);white-space:nowrap;letter-spacing:-.025em}
+.mark{display:grid;place-items:center;width:29px;height:29px;background:var(--ink);color:var(--sheet);border-radius:9px;font:bold 1.35rem/1 var(--display)}
+.projsel{flex:0 1 154px;min-width:70px;height:32px;padding:0 6px;border:1px solid var(--rule);border-radius:7px;background:var(--sheet);font:500 .8125rem/1 var(--body);cursor:pointer;text-overflow:ellipsis}
+.sync{min-width:0;max-width:135px;overflow:hidden;text-overflow:ellipsis;font-size:.75rem;color:var(--muted);white-space:nowrap}
+.views{padding:3px;gap:2px;border-radius:10px;background:var(--paper);border:1px solid var(--rule)}
+.views a,.tools>button{justify-content:center;gap:7px;border:0;border-radius:7px;height:32px;font:500 .8125rem/1 var(--body);color:var(--muted);white-space:nowrap;padding:0 11px;text-decoration:none;background:none}
+.views a:hover,.tools>button:hover{color:var(--ink);background:var(--lift)}
+.views a[aria-current]{color:var(--ink);background:var(--sheet);box-shadow:0 1px 3px rgb(0 0 0 / .13),0 0 0 1px rgb(0 0 0 / .035)}
+.views a[aria-current] svg{color:var(--accent)}
+.tools{justify-content:flex-end;gap:3px;min-width:0}
+.tools>button[aria-expanded=true]{background:color-mix(in srgb,var(--accent) 10%,var(--sheet));color:var(--accent)}
+#modeldlg #tiers{margin:4px 0 12px;width:max-content}
+@media(max-width:1340px){.sync{position:absolute;width:1px;height:1px;clip-path:inset(50%)}}
+@media(max-width:1100px){.tools>button span,.brand h1 span+span{display:none}.tools>button{width:36px;padding:0}.top{padding:0 12px;gap:8px}.brand{gap:8px}}
+@media(max-width:800px){
+  :root{--bar:98px}
+  .top{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:48px 42px;gap:0 6px;padding:0 10px}
+  .views{grid-row:2;grid-column:1/-1;justify-self:center;width:min(100%,400px)}
+  .views a{flex:1;padding:0 4px;gap:5px}
+  .brand h1 span+span{display:inline}
+}
+@media(max-width:540px){.brand h1 span+span{display:none}.tools{gap:1px}.tools>button{width:34px}.views a{font-size:.78rem}.views svg{width:14px}}
+@media(max-width:370px){.views svg{display:none}}
 .projdlg{border:1px solid var(--rule);border-radius:12px;padding:16px;background:var(--sheet);color:var(--ink);width:min(380px,calc(100vw - 32px))}
 .projdlg::backdrop{background:rgb(0 0 0 / .3)}
 .projdlg h2{margin:0 0 10px;font:600 1rem/1.3 var(--body)}
-.projdlg input{display:block;width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
+.projdlg input:not([type=radio],[type=checkbox]){display:block;width:100%;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
 .projdlg .row2{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
 .projdlg .err{min-height:1.2em}
-.mkinds{border:0;margin:0 0 10px;padding:0;display:grid;gap:6px;font-size:.9375rem}
-.mkinds label{display:flex;gap:8px;align-items:baseline}
+#modeldlg{width:min(440px,calc(100vw - 24px));padding:20px}
+.CodeMirror{height:auto;min-width:0;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);color:var(--ink);font:400 15px/1.45 var(--mono);cursor:text}
+.CodeMirror-focused{border-color:var(--accent)}
+.CodeMirror .CodeMirror-lines{padding:8px 6px}
+.CodeMirror .CodeMirror-cursor{border-color:var(--ink)}
+.CodeMirror.cm-fat-cursor .CodeMirror-cursor{background:var(--accent);opacity:.5}
+.CodeMirror .CodeMirror-selected,.CodeMirror-focused .CodeMirror-selected{background:color-mix(in srgb,var(--accent) 28%,transparent)}
+.CodeMirror .CodeMirror-placeholder{color:var(--muted)}
+.CodeMirror .CodeMirror-dialog{background:var(--sheet);color:var(--ink)}
+.CodeMirror[data-mode]:not([data-mode=""])::after{content:attr(data-mode);display:block;padding:2px 10px;background:var(--lift);color:var(--accent);font:600 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.scrow .CodeMirror{flex:1;font:400 16px/1.4 var(--body)}
+.scrow .CodeMirror-scroll{max-height:9em}
+.ctxpaste .CodeMirror-scroll{min-height:84px;max-height:36vh}
+.sc-editor .CodeMirror{width:100%}
+.vimchoice{display:flex;align-items:flex-start;gap:8px;font-weight:600;cursor:pointer;margin-bottom:6px}
+.typst-preview{display:block;max-width:100%;height:auto}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .typst-preview{filter:invert(1)}}
+:root[data-theme=dark] .typst-preview{filter:invert(1)}
+#modeldlg h2{font-size:1.25rem;margin-bottom:16px}
+#modeldlg legend{font-weight:600;padding:0;margin-bottom:6px}
+#modeldlg .notation{border:0;border-top:1px solid var(--rule);padding:14px 0 0;margin:16px 0 0;min-width:0}
+.notation .choices{display:flex;gap:12px;margin:8px 0}
+.notation label{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;flex:1;border:1px solid var(--rule);border-radius:8px;cursor:pointer}
+.notation label:has(:checked){border-color:var(--accent);background:var(--lift)}
+.notation .mnote{color:var(--muted);font-size:.8125rem}
+#modeldlg input:is([type=radio],[type=checkbox]){flex:none;width:16px;height:16px;margin:3px 0 0;accent-color:var(--accent);cursor:pointer}
+#modeldlg .row2{margin-top:16px}
+#modeldlg [type=submit]{background:var(--ink);color:var(--sheet)}
+#mcodex{color:var(--muted);font-size:.8125rem}
+.mkinds{min-width:0;border:0;margin:0 0 10px;padding:0;display:grid;gap:6px;font-size:.9375rem}
+.mkinds label{display:flex;gap:10px;align-items:flex-start;padding:5px 4px;cursor:pointer;border-radius:6px}
+.mkinds label:hover{background:var(--lift)}
 .mfields{display:grid;gap:10px;font-size:.8125rem;color:var(--muted)}
-.mfields label{display:grid;gap:4px}
+.mfields label{min-width:0;display:grid;gap:4px}
 .mfields input{color:var(--ink)}
-.mrow{display:flex;gap:8px}
+.mrow{min-width:0;display:flex;gap:8px}
+.mrow .btn{white-space:nowrap}
 .mrow input{flex:1;min-width:0}
-.mnote{margin:0;font-size:.75rem}
+.mnote{overflow-wrap:anywhere;margin:0;font-size:.75rem}
 .mtools{display:grid;gap:4px}
 .mtools > span:first-child{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:.875rem}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
-.sync{color:var(--muted);font-size:.8125rem;white-space:nowrap}
-.tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .btn{border:1px solid var(--rule);background:var(--sheet);border-radius:8px;padding:6px 12px;font-size:.875rem;min-height:36px}
 .btn:hover{border-color:var(--muted)}
 .btn:disabled{opacity:.5;cursor:default}
@@ -59,23 +114,24 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 </style>
 <header class="top">
   <div class="brand">
-    <h1>Proof scratchpad</h1>
+    <h1><span class="mark" aria-hidden="true">∴</span><span>Proof scratchpad</span></h1>
     <select id="projsel" class="projsel" aria-label="Project" hidden></select>
     <span id="sync" class="sync" role="status">Opening…</span>
   </div>
+  <nav class="views" aria-label="Views">
+    <a id="sheetbtn" href="#"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H5V3z M14 3v5h5M9 12h6m-6 4h4"/></svg>Sheet</a>
+    <a id="scbtn" href="#scratch"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M17 3a2.8 2.8 0 0 1 4 4l-9 9-5 1 1-5zM15 5l4 4"/></svg>Scratch</a>
+    <a id="flowbtn" href="#flow"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h6v5H4zM14 16h6v5h-6zM14 3h6v5h-6zM7 8v8q0 2 2 2h5M17 8v8"/></svg>Graph</a>
+    <a id="leanbtn" href="#lean" hidden><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l5 5L20 6"/></svg>Lean</a>
+  </nav>
   <div class="tools">
-    <div class="seg" role="group" aria-label="How Claude answers">
+    <div class="seg" id="tiers" role="group" aria-label="How Claude answers">
       <button type="button" id="tier-quick" aria-pressed="false" title="Quicker answers, more slips">Fast</button>
       <button type="button" id="tier-default" aria-pressed="true" title="Slower, thinks before answering">Careful</button>
     </div>
-    <button type="button" id="modelbtn" class="btn" hidden>Claude</button>
-    <button type="button" id="objbtn" class="btn" aria-expanded="false" aria-controls="objs">Objects</button>
-    <a id="scbtn" class="btn" href="#scratch">Scratch</a>
-    <a id="flowbtn" class="btn" href="#flow">Graph</a>
-    <a id="leanbtn" class="btn" href="#lean" hidden>Lean</a>
-    <button type="button" id="ctxbtn" class="btn" aria-expanded="false" aria-controls="ctx" hidden>Context</button>
-    <button type="button" id="copy" class="btn">Copy LaTeX</button>
-    <button type="button" id="clear" class="btn" title="Take every line off the sheet; the canvas keeps its work">Clear sheet</button>
+    <button type="button" id="ctxbtn" aria-label="Context" title="Context" aria-haspopup="dialog" aria-expanded="false" aria-controls="ctx" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h7l2 3h9v12H3zM3 11h18"/></svg><span>Context</span></button>
+    <button type="button" id="objbtn" aria-label="Objects" title="Objects" aria-expanded="false" aria-controls="objs"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Objects</span></button>
+    <button type="button" id="modelbtn" aria-label="Settings" title="Settings" aria-haspopup="dialog" hidden><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h8m4 0h4M4 12h3m4 0h9M4 18h10m4 0h2M16 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M11 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg><span>Settings</span></button>
     <claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share>
   </div>
 </header>
@@ -83,7 +139,12 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 <style>
 .work{display:flex;justify-content:center;align-items:flex-start;gap:16px;padding:0 16px}
 main{flex:0 1 860px;min-width:0;padding:4px 0 56px}
-body.objopen .top{max-width:1268px}
+.sheethead{display:flex;gap:8px;align-items:center;margin:16px 0 14px;flex-wrap:wrap}
+.sheethead h2{margin:0 auto 0 0;font:400 1.5rem/1.25 var(--display)}
+.sheethead .btn{font-size:.8125rem;min-height:32px;padding:5px 10px}
+#copy{min-width:104px}
+#clear{min-width:130px}
+@media(max-width:420px){.sheethead h2{width:100%}}
 
 .lede{margin:0 0 14px;color:var(--muted);font-size:.9375rem;max-width:65ch}
 .nw{white-space:nowrap}
@@ -96,7 +157,7 @@ body.objopen .top{max-width:1268px}
 .leanmsgs li{padding:6px 8px;border-left:3px solid var(--bad);background:var(--paper);border-radius:0 6px 6px 0;font:400 .75rem/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 .leanmsgs li.warning{border-left-color:var(--warn)}
 .leancode{margin:0;max-height:none;overflow:auto;padding:10px 12px;background:var(--paper);border:1px solid var(--rule);border-radius:8px;font:400 .8125rem/1.5 var(--mono);white-space:pre;tab-size:2}
-.leanv{position:fixed;left:0;right:0;bottom:0;top:var(--flow-top,64px);display:flex;flex-direction:column;background:var(--paper);border-top:1px solid var(--rule)}
+.leanv{position:fixed;left:0;right:0;bottom:0;top:var(--bar);display:flex;flex-direction:column;background:var(--paper)}
 .leantitle{font:600 .9375rem/1 var(--body)}
 .leanbody{flex:1;overflow:auto;padding:12px 16px 32px;display:grid;gap:12px;align-content:start}
 .leanintro{margin:0;color:var(--muted);font-size:.8125rem;max-width:80ch}
@@ -115,7 +176,10 @@ body.objopen .top{max-width:1268px}
 .lbadge.proved{color:var(--ok)}.lbadge.sorry{color:var(--warn)}.lbadge.error{color:var(--bad)}
 .lbadge:empty{display:none}
 .bbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0 0 10px;padding:8px 12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;font-size:.875rem}
-.ctx{margin:0 0 14px;padding:12px 14px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px}
+.ctx:not([open]){display:none}
+.ctx::backdrop{background:rgb(0 0 0 / .32)}
+#ctxclose{margin-left:auto}
+.ctx{margin:auto;color:var(--ink);width:min(580px,calc(100vw - 24px));padding:18px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px}
 .ctx.over{outline:2px dashed var(--accent);outline-offset:-2px}
 .ctxhead{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .ctxhead h2{margin:0;font:600 .9375rem/1.3 var(--body)}
@@ -130,7 +194,7 @@ body.objopen .top{max-width:1268px}
 .ctxdrop{display:block;padding:14px;border:1px dashed var(--muted);border-radius:8px;text-align:center;color:var(--muted);font-size:.875rem;cursor:pointer}
 .ctxdrop:hover{color:var(--ink);border-color:var(--ink)}
 .ctxpaste{display:grid;gap:8px}
-.ctxpaste textarea{width:100%;min-height:84px;resize:vertical;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 .875rem/1.45 var(--mono)}
+.ctxpaste > textarea{width:100%;min-height:84px;resize:vertical;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 .875rem/1.45 var(--mono)}
 .ctxrow{display:flex;gap:8px}
 .ctxrow input{flex:1;min-width:0;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font-size:16px}
 .notice{margin:0 0 12px;padding:8px 12px;border-left:3px solid var(--warn);background:var(--sheet);font-size:.875rem;border-radius:0 6px 6px 0}
@@ -195,6 +259,7 @@ body.objopen .top{max-width:1268px}
 .working{display:flex;align-items:center;gap:10px;font-size:.875rem;color:var(--pen)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--pen);animation:pulse 1s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.25}}
+.empty a{color:var(--accent)}
 .empty{margin:0;padding:22px 16px;border:1px dashed var(--rule);border-radius:10px;color:var(--muted);font-size:.9375rem}
 .add{margin-top:12px;width:100%;border:1px dashed var(--muted);background:none;border-radius:10px;padding:10px;min-height:44px;color:var(--muted);font-size:.9375rem}
 .add:hover{color:var(--ink);border-color:var(--ink)}
@@ -202,13 +267,9 @@ body.objopen .top{max-width:1268px}
 .keys kbd{font:500 .75rem/1 var(--mono);padding:2px 5px;border:1px solid var(--rule);border-radius:4px;background:var(--sheet)}
 @media (max-width:480px){.row{padding-right:42px}.row::after{right:8px}}
 </style>
-<div id="work" class="work">
-<main>
-  <p class="lede">The proof read straight through. Lines come from the Scratch canvas: select work there and press Add to sheet. Here you only choose what stays and in what order; to change a line, change its work on the canvas.</p>
-  <p id="notice" class="notice" role="status" hidden></p>
-  <section id="ctx" class="ctx" aria-label="Context files" hidden>
-    <div class="ctxhead"><h2>Context</h2><code id="ctxdir" class="ctxdir"></code></div>
-    <p class="ctxnote">Claude reads these when it works on a step: papers, earlier chapters, definitions. Drop PDFs or .tex files anywhere on the page, or put them in the folder above.</p>
+  <dialog id="ctx" class="ctx" aria-label="Context files">
+    <div class="ctxhead"><h2>Context</h2><button type="button" id="ctxclose" class="btn" aria-label="Close context">×</button></div><div><code id="ctxdir" class="ctxdir"></code></div>
+    <p class="ctxnote">The selected model reads these when it works on a step: papers, earlier chapters, definitions. Drop PDFs or .tex files anywhere on the page, or put them in the folder above.</p>
     <ul id="ctxlist" class="ctxlist"></ul>
     <label class="ctxdrop" id="ctxdrop">Drop files here, or click to choose<input id="ctxfile" type="file" multiple hidden></label>
     <form id="ctxpaste" class="ctxpaste">
@@ -216,18 +277,26 @@ body.objopen .top{max-width:1268px}
       <div class="ctxrow"><input id="ctxname" type="text" autocomplete="off" aria-label="File name" placeholder="File name, e.g. lemmas.tex"><button type="submit" class="btn">Save to context</button></div>
     </form>
     <p id="ctxmsg" class="flash" role="status"></p>
-  </section>
+  </dialog>
+<div id="work" class="work">
+<main>
+  <div class="sheethead"><h2>Sheet</h2>
+    <button type="button" id="copy" class="btn">Copy LaTeX</button>
+    <button type="button" id="clear" class="btn" title="Take every line off the sheet; the canvas keeps its work">Clear sheet</button>
+  </div>
+  <p class="lede">Arrange your proof here. Edit individual steps on the Scratch canvas.</p>
+  <p id="notice" class="notice" role="status" hidden></p>
   <div id="bbar" class="bbar" hidden></div>
   <ol id="sheet" class="sheet" aria-label="Derivation lines" hidden></ol>
-  <p id="empty" class="empty" hidden>Nothing on the sheet yet. On the <a href="#scratch">Scratch canvas</a>, select the work that belongs in the proof and press Add to sheet.</p>
+  <p id="empty" class="empty" hidden>Select work on the <a href="#scratch">Scratch canvas</a> and choose <b>Add to sheet</b>.</p>
 </main>
 <aside id="objs" class="objs" aria-label="Objects" hidden>
   <div class="ohd">
     <h2>Objects</h2>
     <span class="objstat working" hidden></span>
-    <span class="obtns"><button type="button" class="btn" id="objread" hidden>Read sheet</button><button type="button" class="btn" id="objrebuild" title="Clear the objects Claude found on this attempt and read every line again">Rebuild</button><button type="button" class="btn oclose" id="objclose" aria-label="Close objects">×</button></span>
+    <span class="obtns"><button type="button" class="btn" id="objread" hidden>Read sheet</button><button type="button" class="btn" id="objrebuild" title="Clear the objects found on this attempt and read every line again">Rebuild</button><button type="button" class="btn oclose" id="objclose" aria-label="Close objects">×</button></span>
   </div>
-  <p id="objempty" class="onote">The things this proof names and comes back to: what is given, what is to be shown, the constants it chooses, the bounds it proves and the theorems it uses. Claude fills this in from the sheet's lines; to change it, change the work and add it to the sheet again.</p>
+  <p id="objempty" class="onote">Add work to the sheet to see assumptions, goals, definitions and results here.</p>
   <div id="objlist" class="olist"></div>
 </aside>
 </div>
@@ -238,10 +307,10 @@ body.objopen .top{max-width:1268px}
 .flash.bad{color:var(--bad)}
 /* Objects: what the proof names (givens, goal, choices, claims, theorems), one colour per role. */
 .r-given{--rc:var(--accent)}.r-goal{--rc:var(--ok)}.r-def{--rc:var(--muted)}.r-choice{--rc:var(--pen)}.r-claim{--rc:var(--ink)}.r-theorem{--rc:var(--warn)}
-.objs{flex:0 0 360px;min-width:0;position:sticky;top:8px;max-height:calc(100vh - 16px);overflow:auto;margin-top:4px;padding:12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px;align-content:start}
+.objs{flex:0 0 360px;min-width:0;position:sticky;top:calc(var(--bar) + 12px);max-height:calc(100dvh - var(--bar) - 24px);overflow:auto;margin-top:4px;padding:12px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;display:grid;gap:10px;align-content:start}
 /* Narrower windows: a thinner column beside the sheet; narrower still, a drawer over the sheet's right side. */
 @media (max-width:1100px){.objs{flex-basis:300px}}
-@media (max-width:880px){.objs{position:fixed;z-index:20;top:0;right:0;bottom:0;width:min(380px,92vw);max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px rgb(0 0 0 / .15)}}
+@media (max-width:880px){.objs{position:fixed;z-index:20;top:var(--bar);right:0;bottom:0;width:min(380px,92vw);max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px;box-shadow:-8px 0 24px rgb(0 0 0 / .15)}}
 .oclose{display:none}
 @media (max-width:880px){.oclose{display:inline-flex}}
 .ohd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
@@ -291,9 +360,9 @@ body.objopen .top{max-width:1268px}
 .fedges .e.thm{stroke:var(--warn);stroke-dasharray:6 4}
 /* Scratch canvas: ink on a canvas layer under typed blocks; tools change what a pointer does. */
 .scview{background-color:var(--sheet);cursor:crosshair}
-.scview.tool-erase{cursor:cell}.scview.tool-text{cursor:text}.scview.tool-select{cursor:default}.scview.tool-hand,.scview.spacepan{cursor:grab}.scview.tool-none{cursor:default}
+.scview.tool-erase{cursor:cell}.scview.tool-text{cursor:text}.scview.tool-select{cursor:crosshair}.scview.tool-hand,.scview.spacepan{cursor:grab}.scview.tool-none{cursor:default}
 .sccanvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.scview.tool-pen .sb,.scview.tool-none .sb,.scview.tool-erase .sb,.scview.tool-hand .sb,.scview.spacepan .sb{pointer-events:none}
+.scview.tool-pen .sb,.scview.tool-erase .sb,.scview.tool-hand .sb,.scview.spacepan .sb{pointer-events:none}
 .sb{position:absolute;left:0;top:0;width:max-content;max-width:560px;min-width:40px;padding:2px 6px;border-radius:6px;font:400 1.2rem/1.45 var(--display);color:var(--ink);white-space:normal}
 .sb .katex{font-size:1em}
 .sb .katex-display{margin:.1em 0;text-align:left}
@@ -302,25 +371,40 @@ body.objopen .top{max-width:1268px}
 .sb.claude{color:var(--pen);border-left:2px solid var(--pen);background:color-mix(in srgb,var(--sheet) 85%,transparent)}
 .sb.sel{outline:2px solid var(--accent);outline-offset:2px}
 .sb .ck{font:400 .75rem/1.3 var(--body);margin:2px 0 0}
-.sb textarea{display:block;width:min(560px,70vw);min-height:2.4em;resize:none;overflow:hidden;padding:6px 8px;border:1px solid var(--accent);border-radius:6px;background:var(--sheet);font:400 15px/1.45 var(--mono);color:var(--ink)}
-.sbbar{position:absolute;left:0;bottom:100%;margin-bottom:6px;display:flex;gap:4px;white-space:nowrap;font:400 .8125rem/1 var(--body)}
-.sbbar .btn{min-height:28px;padding:2px 8px;font-size:.8125rem;color:var(--ink)}
+.sc-editor > textarea{display:block;width:100%;min-height:2.4em;resize:none;overflow:hidden;padding:6px 8px;border:1px solid var(--accent);border-radius:6px;background:var(--sheet);font:400 15px/1.45 var(--mono);color:var(--ink)}
+/* Editing stays above the transformed drawing, at ordinary text size. */
+.sc-editor{position:absolute;z-index:5;width:min(520px,calc(100% - 24px));padding:4px;isolation:isolate;border-radius:12px;box-shadow:var(--float),0 0 0 1px var(--rule);background:var(--sheet);color:var(--ink);cursor:text}
+.sc-editor .CodeMirror-scroll{max-height:min(38vh,var(--editor-room,300px))}
+.sb.editing{visibility:hidden}
+.scview.tool-none .sb:hover,.scview.tool-select .sb:hover{outline:1px solid var(--accent);cursor:move;background:var(--sheet);z-index:2}
+.sb.sel{background:var(--sheet);z-index:1}
+.fview:focus{outline:none}
+.fview.spacepan,.fview.spacepan *{cursor:grab}
+.fview.panning,.fview.panning *{cursor:grabbing}
 .scsel{position:absolute;left:0;top:0;border:1.5px dashed var(--accent);background:color-mix(in srgb,var(--accent) 7%,transparent);pointer-events:none}
 .scempty{pointer-events:none}
 .scselbar{position:absolute;left:0;top:0;display:flex;gap:4px;z-index:2}
 .scselbar .btn{min-height:28px;padding:2px 10px;font-size:.8125rem;box-shadow:0 1px 4px rgb(0 0 0 / .12)}
 .scask{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));display:grid;gap:6px;padding:8px;background:var(--sheet);border:1px solid var(--rule);border-radius:12px;box-shadow:0 4px 18px rgb(0 0 0 / .12);cursor:auto}
 .scrow{display:flex;gap:8px;align-items:flex-end}
-.scrow textarea{flex:1;min-width:0;resize:none;max-height:9em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 16px/1.4 var(--body)}
-.sclog{max-height:min(40vh,360px);overflow:auto;display:grid;gap:8px;padding:4px 4px 8px;border-bottom:1px solid var(--rule);align-content:start}
-.sclog:empty::before{content:"Claude's explanations appear here. On the canvas it writes only the math.";color:var(--muted);font-size:.8125rem}
-.msg{font-size:.875rem;line-height:1.45}
+.scrow > textarea{flex:1;min-width:0;resize:none;max-height:9em;padding:8px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--sheet);font:400 16px/1.4 var(--body)}
+.sclog{max-height:min(44dvh,420px);overflow:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:8px 10px 14px;border-bottom:1px solid var(--rule);align-content:start}
+.sclog:empty::before{content:"Explanations appear here. On the canvas it writes only the math.";color:var(--muted);font-size:1rem}
+.msg,.scstat{font-size:1.125rem;line-height:1.55;overflow-wrap:anywhere;min-width:0}
+.msg.you{white-space:pre-wrap}
+.chatmath{display:inline-block;vertical-align:middle;max-width:100%;overflow-x:auto}
+.chatmath.display{display:block;margin:.3em 0}
+.chatmath .typst-preview{max-width:none}
+.scask .katex-display{max-width:100%;overflow-x:auto;padding-block:.25em;margin:.25em 0}
+.scask .katex-display>.katex{text-align:left}
 .msg b{font-weight:600;margin-right:6px}
 .msg.you b{color:var(--muted)}
 .msg.claude b{color:var(--pen)}
-.msg .katex{font-size:1.05em}
+.scask .katex{font-size:1.1em}
 #scchat[aria-expanded="true"]{background:var(--ink);color:var(--sheet);border-color:var(--ink)}
-.scstat{font-size:.8125rem;color:var(--muted);display:flex;gap:8px;align-items:center;max-height:6em;overflow:auto}
+.scstat{color:var(--ink);display:flex;gap:8px;align-items:baseline;max-height:9em;overflow:auto;padding:4px 8px}
+.scstat>span:last-child{min-width:0;flex:1}
+.scstat:has(.dot){font-size:1rem;color:var(--muted)}
 .scstat:empty{display:none}
 .scstat.bad{color:var(--bad)}
 .scstat .who{color:var(--pen);font-weight:600}
@@ -328,7 +412,7 @@ body.objopen .top{max-width:1268px}
 </style>
 <style>
 /* Object graph: the proof's objects as boxes on a pannable, zoomable canvas, linked by "built from" arrows. */
-.flow{position:fixed;left:0;right:0;bottom:0;top:var(--flow-top,64px);display:flex;flex-direction:column;background:var(--paper);border-top:1px solid var(--rule)}
+.flow{position:fixed;left:0;right:0;bottom:0;top:var(--bar);display:flex;flex-direction:column;background:var(--paper)}
 .flowbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--sheet)}
 .flowbar .btn{min-height:32px;padding:4px 10px}
 .fpct{min-width:3.2em;text-align:center;color:var(--muted);font-size:.8125rem;font-variant-numeric:tabular-nums}
@@ -337,7 +421,7 @@ body.objopen .top{max-width:1268px}
 .fmsg:empty{display:none}
 .fbody{flex:1;display:flex;min-height:0}
 /* The object table, moved beside the canvas while the graph is shown (setView). */
-.fbody .objs{position:static;flex:0 0 340px;max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px}
+@media (min-width:881px){.fbody .objs{position:static;flex:0 0 340px;max-height:none;margin:0;border-radius:0;border-width:0 0 0 1px}}
 .fview{position:relative;flex:1;overflow:hidden;touch-action:none;cursor:grab;background-image:radial-gradient(var(--rule) 1.2px,transparent 1.2px)}
 .fview.panning{cursor:grabbing}
 .fworld{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -355,6 +439,46 @@ body.objopen .top{max-width:1268px}
 .fm .katex-display>.katex{text-align:left;white-space:normal}
 .fm .par{display:block;height:.4em}
 
+.stage{flex:1;min-width:0;position:relative;container-type:inline-size;isolation:isolate}
+.stage>.fview{position:absolute;inset:0;overflow:clip}
+.dock{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:4;display:flex;align-items:center;gap:5px;padding:5px;border-radius:15px;border:1px solid var(--rule);background:var(--sheet);box-shadow:var(--float);white-space:nowrap}
+.dockgroup{display:flex;gap:2px;align-items:center}
+.dockgroup+.dockgroup{border-left:1px solid var(--rule);padding-left:5px}
+.dock button{display:grid;place-items:center;width:36px;height:36px;border:none;background:transparent;border-radius:9px;padding:0;color:var(--ink);position:relative}
+.dock button:hover{background:var(--paper)}
+.dock button[aria-pressed=true]{background:var(--accent);color:var(--sheet)}
+.dock button:focus-visible{outline-offset:1px}
+.dock button::after{content:attr(data-tip);display:none;position:absolute;top:calc(100% + 12px);font:500 .75rem/1.3 var(--body);padding:6px 9px;border-radius:6px;background:var(--ink);color:var(--sheet);pointer-events:none}
+@media(hover:hover){.dock button:hover::after{display:block}}
+.dock button:focus-visible::after,.dock button[data-armed]::after{display:block}
+#sc-clear[data-armed],#sc-clear:hover{background:color-mix(in srgb,var(--bad) 12%,var(--sheet));color:var(--bad)}
+#sc-clear[data-armed]::after{background:var(--bad);color:var(--sheet)}
+.dock .fpct{width:48px;font-size:.75rem}
+.dock #f-arrange{width:auto;padding:0 12px;font-size:.8125rem}
+.graphinfo{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);max-width:90%;font-size:.8125rem;background:var(--sheet);border-radius:10px;box-shadow:var(--float)}
+.graphinfo :is(.objstat:not([hidden]),.fmsg:not(:empty)){display:flex;padding:8px 12px}
+.scask{box-shadow:var(--float);border-radius:15px;max-height:calc(100% - 96px);overflow:auto;grid-template-columns:minmax(0,1fr)}
+.scrow{align-items:center}
+#scgo{min-width:62px;background:var(--ink);color:var(--sheet);border-color:var(--ink)}
+#scchat{border-color:transparent}
+.scrow .CodeMirror:not(.CodeMirror-focused){border-color:transparent}
+.scrow .CodeMirror,.scrow > textarea{font-size:1.0625rem}
+.fempty{margin:0 auto;max-width:380px;text-wrap:balance;font-size:.9375rem}
+.fempty strong{display:block;color:var(--ink);font:400 1.5rem/1.4 var(--display);margin-bottom:6px}
+@container (max-width:555px){
+  .dock{top:10px;gap:4px;padding:4px}
+  #scratchdock{display:grid;grid-template-columns:auto auto}
+  .dock button{width:31px;height:32px}
+  .dock button svg{width:17px}
+  #scratchdock .zoom{grid-column:1/-1;justify-content:center;border:0;border-top:1px solid var(--rule);padding:3px 0 0}
+  #sc-clear::after{right:0}
+  #sctools button:first-child::after{left:0}
+  .scask{width:calc(100% - 16px);bottom:8px;gap:4px;max-height:calc(100% - 110px)}
+  .scrow{gap:4px}
+  .scrow .btn{padding-inline:8px}
+}
+@container (max-width:340px){.dock button{width:28px}.dockgroup{gap:1px}}
+@media(max-width:600px){.flowbar{gap:4px;padding:6px 8px}.flowbar .btn{font-size:.8125rem;padding:4px 7px}}
 .fempty{position:absolute;inset:40% 16px auto;text-align:center;color:var(--muted)}
 </style>
 <section id="leanv" class="leanv" aria-label="Lean" hidden>
@@ -366,7 +490,7 @@ body.objopen .top{max-width:1268px}
     <span id="leanrun" class="working" hidden><span class="dot"></span><span id="leanstatus">Starting…</span><button type="button" class="btn" id="leanstop">Stop</button></span>
   </div>
   <div class="leanbody">
-    <p class="leanintro">Claude turns the attempt you are viewing into a Lean 4 theorem with one step per line, compiling against Mathlib until it checks. Lean then compiles the file again here, so the verdict is Lean's, not Claude's. Read the theorem statement: it is the part Lean cannot check for you.</p>
+    <p class="leanintro">The formalizer turns the attempt you are viewing into a Lean 4 theorem with one step per line, compiling against Mathlib until it checks. Lean then compiles the file again here, so the verdict is Lean's, not Claude's. Read the theorem statement: it is the part Lean cannot check for you.</p>
     <p id="leanverdict" class="leanverdict" role="status"></p>
     <div class="leancols">
       <div><h3>Sheet</h3><ol id="leansheet" class="leansheet"></ol></div>
@@ -375,55 +499,49 @@ body.objopen .top{max-width:1268px}
   </div>
 </section>
 <section id="scratch" class="flow" aria-label="Scratch canvas" hidden>
-  <div class="flowbar">
-    <div class="seg" role="group" aria-label="Tool" id="sctools">
-      <button type="button" data-tool="none" title="Pointer (V): the pen only moves the cursor and nothing is drawn. Press F for the pen.">Pointer</button>
-      <button type="button" data-tool="pen" title="Pen (F). Turn the pen over to erase.">Pen</button>
-      <button type="button" data-tool="erase" title="Eraser (E): rub out whole strokes">Eraser</button>
-      <button type="button" data-tool="text" title="Text (T): click anywhere to type LaTeX">Text</button>
-      <button type="button" data-tool="select" title="Select (S): drag a box around work to move it, delete it, or ask about it">Select</button>
-      <button type="button" data-tool="hand" title="Hand (H): drag to move around. Space + drag works with any tool.">Hand</button>
-    </div>
-    <button type="button" id="sc-undo" class="btn" title="U or ⌘Z">Undo</button>
-    <button type="button" id="sc-redo" class="btn" title="R or ⌘⇧Z">Redo</button>
-    <button type="button" id="sc-out" class="btn" aria-label="Zoom out">−</button><span id="sc-pct" class="fpct">100%</span><button type="button" id="sc-in" class="btn" aria-label="Zoom in">+</button>
-    <button type="button" id="sc-fit" class="btn">Fit</button>
-    <span class="fhint">Write or type anywhere. Ask Claude below: it sees what is on screen, or what you selected, and answers on the canvas.</span>
-    <button type="button" id="sc-clear" class="btn">Clear canvas</button>
-  </div>
   <div id="scbody" class="fbody">
-    <div id="scview" class="fview scview tool-none">
+    <div class="stage">
+      <div class="dock" id="scratchdock" role="group" aria-label="Canvas controls">
+        <div class="dockgroup" id="sctools" role="group" aria-label="Drawing tools">
+          <button type="button" data-tool="none" aria-keyshortcuts="V" aria-label="Pointer" data-tip="Pointer  ·  V"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l15 10-7 1-4 7z"/></svg></button>
+          <button type="button" data-tool="pen" aria-keyshortcuts="F" aria-label="Pen" data-tip="Pen  ·  F"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21l1-5L16 4a3 3 0 0 1 4 4L8 20zM14 6l4 4M4 16l4 4"/></svg></button>
+          <button type="button" data-tool="erase" aria-keyshortcuts="E" aria-label="Eraser" data-tip="Eraser  ·  E"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16a2 2 0 0 1 0-3L14 3a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L11 20H8zM8 9l7 7M11 20h10"/></svg></button>
+          <button type="button" data-tool="text" aria-keyshortcuts="T" aria-label="Text" data-tip="Text  ·  T"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M12 4v16M8 20h8"/></svg></button>
+          <button type="button" data-tool="select" aria-keyshortcuts="S" aria-label="Select" data-tip="Select  ·  S"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4H4v4m0 8v4h4m8 0h4v-4m0-8V4h-4M4 11v2m16-2v2M11 4h2m-2 16h2"/></svg></button>
+          <button type="button" data-tool="hand" aria-keyshortcuts="H" aria-label="Hand" data-tip="Hand  ·  H"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12V6a1.7 1.7 0 0 1 3.4 0v5-7a1.7 1.7 0 1 1 3.4 0v7-6a1.7 1.7 0 0 1 3.4 0v7-4a1.7 1.7 0 1 1 3.4 0v7a7 7 0 0 1-7 7C9 22 7 20 5 17l-3-5q0-3 2.5-1L6 13"/></svg></button>
+        </div>
+        <div class="dockgroup"><button type="button" id="sc-undo" aria-label="Undo" data-tip="Undo  ·  U"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l-6 6 6 6M3 11h11q7 0 7 8"/></svg></button><button type="button" id="sc-redo" aria-label="Redo" data-tip="Redo  ·  R"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l6 6-6 6M21 11H10q-7 0-7 8"/></svg></button><button type="button" id="sc-clear" aria-label="Clear canvas" data-tip="Clear canvas"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg></button></div>
+        <div class="dockgroup zoom"><button type="button" id="sc-out" aria-label="Zoom out" data-tip="Zoom out"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span id="sc-pct" class="fpct">100%</span><button type="button" id="sc-in" aria-label="Zoom in" data-tip="Zoom in"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button><button type="button" id="sc-fit" aria-label="Fit" data-tip="Fit to view"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m0 6v5h5m6 0h5v-5m0-6V4h-5M9 9h6v6H9z"/></svg></button></div>
+      </div>
+    <div id="scview" tabindex="-1" class="fview scview tool-none">
       <canvas id="sccanvas" class="sccanvas"></canvas>
       <div id="scworld" class="fworld"><div id="scsel" class="scsel" hidden></div></div>
-      <div id="scselbar" class="scselbar" hidden><button type="button" class="btn" id="scsel-sheet" title="Copy this work into the sheet as lines; handwriting is written out in LaTeX">Add to sheet</button><button type="button" class="btn" id="scsel-del">Delete</button></div>
-      <p id="scempty" class="fempty scempty" hidden>A blank page. Write with the pen, or pick Text and click to type. Claude answers here too.</p>
+      <div id="scselbar" class="scselbar" hidden><button type="button" class="btn" id="scsel-edit">Edit</button><button type="button" class="btn" id="scsel-sheet" title="Copy this work into the sheet as lines; handwriting is written out in LaTeX">Add to sheet</button><button type="button" class="btn" id="scsel-del">Delete</button></div>
+      <p id="scempty" class="fempty scempty" hidden><strong>Start a proof</strong>Choose Pen to draw or Text to type. Select work to add it to the sheet.</p>
       <form id="scask" class="scask">
-        <div id="sclog" class="sclog" aria-label="Chat with Claude" hidden></div>
+        <div id="sclog" class="sclog" aria-label="Chat" hidden></div>
         <div id="scstat" class="scstat" role="status"></div>
         <div class="scrow">
-          <button type="button" class="btn" id="scchat" aria-expanded="false" aria-controls="sclog" title="Claude's explanations, kept off the canvas">Chat</button>
-          <textarea id="scq" rows="1" spellcheck="false" aria-label="Ask Claude about the canvas" placeholder="Ask Claude about what is on screen, or select some work first"></textarea>
+          <button type="button" class="btn" id="scchat" aria-expanded="false" aria-controls="sclog" title="Explanations, kept off the canvas">Chat</button>
+          <textarea id="scq" rows="1" spellcheck="false" aria-label="Ask about the canvas" placeholder="Ask about the canvas"></textarea>
           <button type="submit" class="btn" id="scgo">Ask</button>
         </div>
       </form>
     </div>
+    </div>
   </div>
 </section>
 <section id="flow" class="flow" aria-label="Object graph" hidden>
-  <div class="flowbar">
-    <button type="button" id="fz-out" class="btn" aria-label="Zoom out">−</button><span id="fz-pct" class="fpct">100%</span><button type="button" id="fz-in" class="btn" aria-label="Zoom in">+</button>
-    <button type="button" id="fz-fit" class="btn">Fit</button>
-    <button type="button" id="f-arrange" class="btn">Arrange</button>
-    <span class="objstat working" hidden></span>
-    <span class="fhint">Each box is an object of the proof, with its current definition; an arrow means "built from", labelled with the line where that happened. Drag a box's dot onto another box to link them. Click a link to remove it. Double-click a box to find it on the sheet.</span>
-    <span id="fmsg" class="fmsg" role="status"></span>
-  </div>
   <div id="fbody" class="fbody">
-  <div id="fview" class="fview">
+    <div class="stage">
+      <div class="dock" role="group" aria-label="Graph controls"><div class="dockgroup zoom"><button type="button" id="fz-out" aria-label="Zoom out" data-tip="Zoom out"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg></button><span id="fz-pct" class="fpct">100%</span><button type="button" id="fz-in" aria-label="Zoom in" data-tip="Zoom in"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg></button><button type="button" id="fz-fit" aria-label="Fit" data-tip="Fit to view"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H4v5m0 6v5h5m6 0h5v-5m0-6V4h-5M9 9h6v6H9z"/></svg></button></div><div class="dockgroup"><button type="button" id="f-arrange" data-tip="Arrange graph">Arrange</button></div></div>
+  <div id="fview" tabindex="-1" class="fview">
     <div id="fworld" class="fworld">
       <svg id="fedges" class="fedges" width="1" height="1" aria-hidden="true"><defs><marker id="farrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs><g id="fpaths"></g></svg>
     </div>
-    <p id="fempty" class="fempty" hidden>No objects yet. Write the statement on the sheet's first line, and the givens, the goal and what the proof introduces appear here.</p>
+    <p id="fempty" class="fempty" hidden><strong>Object graph</strong>Add steps to the sheet to see how the objects in your proof connect.</p>
+  </div>
+  <div class="graphinfo"><span class="objstat working" hidden></span><span id="fmsg" class="fmsg" role="status"></span></div>
   </div>
   </div>
 </section>
@@ -437,14 +555,16 @@ body.objopen .top{max-width:1268px}
   </form>
 </dialog>
 
-<dialog id="modeldlg" class="projdlg">
+<dialog id="modeldlg" class="projdlg" aria-labelledby="modeltitle">
   <form id="modelform">
-    <h2>Model</h2>
-    <fieldset class="mkinds"><legend class="sr">Which model writes the steps</legend>
+    <h2 id="modeltitle">Settings</h2>
+    <fieldset class="mkinds"><legend>Model</legend>
       <label><input type="radio" name="mk" value="claude"> Claude, with your subscription</label>
+      <label><input type="radio" name="mk" value="codex"> Codex, with your ChatGPT subscription</label>
       <label><input type="radio" name="mk" value="ollama"> Ollama</label>
       <label><input type="radio" name="mk" value="openai"> OpenAI-compatible server (llama.cpp, vLLM, LM Studio…)</label>
     </fieldset>
+    <p id="mcodex" class="mnote" hidden>Run <code>codex login</code> and sign in with ChatGPT. Codex can run read-only commands for steps and edit files in the formal folder for Lean.</p>
     <div id="mfields" class="mfields">
       <label>Server address<input id="murl" type="url" autocomplete="off" placeholder="http://127.0.0.1:11434"></label>
       <label>Model<span class="mrow"><input id="mmodel" type="text" autocomplete="off" list="mlist" placeholder="qwen2.5:latest"><button type="button" class="btn" id="mload">Load list</button></span></label>
@@ -453,6 +573,19 @@ body.objopen .top{max-width:1268px}
       <label class="mtools"><span><input type="checkbox" id="mtools"> Let the model use tools from MCP servers</span><span id="mtoollist" class="mnote"></span></label>
       <p class="mnote">Text files in the project's context go into the prompt; other files, like PDFs, are named so a tool can open them. Saved in this browser.</p>
     </div>
+    <div class="notation">
+      <strong id="formatlabel">Math format</strong>
+      <div class="choices" role="radiogroup" aria-labelledby="formatlabel">
+        <label><input type="radio" name="format" value="latex" checked> LaTeX</label>
+        <label><input type="radio" name="format" value="typst"> Typst</label>
+      </div>
+      <p class="mnote" id="formathelp"></p>
+      <p class="mnote">Applies to this project in this browser. Switching formats leaves the source unchanged.</p>
+    </div>
+    <div class="notation">
+      <label class="vimchoice"><input type="checkbox" id="vim-mode"> Vim mode</label>
+      <p class="mnote" id="vimhelp">Press i to insert, Esc for Normal mode and Shift+A to append. Backspace deletes backward or removes a selection. Use ⌘/Ctrl + Enter to finish or submit.</p>
+    </div>
     <p id="merr" class="err" role="status"></p>
     <div class="row2"><button type="button" class="btn" id="mcancel">Cancel</button><button type="submit" class="btn">Save</button></div>
   </form>
@@ -460,6 +593,12 @@ body.objopen .top{max-width:1268px}
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mathjs@12.4.1/lib/browser/math.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/lib/codemirror.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/dialog/dialog.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/search/searchcursor.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/edit/matchbrackets.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/addon/display/placeholder.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/codemirror@5.65.21/keymap/vim.js"></script>
 <script>
 (() => {
 'use strict';
@@ -479,6 +618,163 @@ let sample = null, sampleState = 'wait', tier = 'default';
 let project = null;                 // the project this page shows, when served by server.js
 let backend = {kind: 'claude'};     // or {kind: 'ollama'|'openai', url, model, key}: another model, via server.js
 const LS_LINES = 'proofpad.lines.v1', LS_TIER = 'proofpad.tier';
+
+/* ---------- Text editors ---------- */
+const editors = new Map();
+const vimAvailable = !!window.CodeMirror?.keyMap.vim;
+if (vimAvailable) {
+  CodeMirror.Vim.map('<BS>', 'X', 'normal');
+  CodeMirror.Vim.map('<BS>', 'd', 'visual');
+  CodeMirror.Vim.map('<Del>', 'd', 'visual');
+}
+let vimMode = false;
+try { vimMode = vimAvailable && localStorage.getItem('proofpad.vim') === '1'; } catch {}
+function editorFor(ta, action) {
+  if (!window.CodeMirror) {
+    ta.addEventListener('keydown', e => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || (ta.id === 'scq' && !e.shiftKey))) {
+        e.preventDefault(); e.stopPropagation(); action();
+      }
+    });
+    return null;
+  }
+  const cm = CodeMirror.fromTextArea(ta, {
+    lineWrapping: true, matchBrackets: true, leaveSubmitMethodAlone: true,
+    screenReaderLabel: ta.getAttribute('aria-label'), keyMap: vimMode ? 'vim' : 'default',
+    viewportMargin: 15, tabSize: 2
+  });
+  editors.set(ta, cm);
+  const wrap = cm.getWrapperElement();
+  wrap.dataset.mode = vimMode ? 'normal' : '';
+  cm.on('vim-mode-change', state => { wrap.dataset.mode = state.mode; });
+  cm.on('change', () => { cm.save(); ta.dispatchEvent(new Event('input')); });
+  // Let CodeMirror process keys at the input, then keep them inside this editor.
+  for (const event of ['keydown', 'keypress', 'keyup']) {
+    wrap.addEventListener(event, e => e.stopPropagation());
+  }
+  wrap.addEventListener('keydown', e => {
+    if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target.closest('.CodeMirror-dialog')) return;
+    // Escape never commits or blurs. Vim search and command prompts handle
+    // their own Escape above, and the composing IME owns its cancellation.
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (vimMode) CodeMirror.Vim.handleKey(cm, '<Esc>');
+      else if (cm.somethingSelected()) cm.setCursor(cm.getCursor());
+      return;
+    }
+    // The legacy Vim map waits for keypress, which can lose Shift. Dispatch
+    // shifted commands once, preserving Vim counts, operators and Visual mode.
+    if (vimMode && cm.getOption('keyMap') === 'vim' && e.shiftKey &&
+        !e.ctrlKey && !e.metaKey && !e.altKey && /^[a-z]$/i.test(e.key) && !e.getModifierState('CapsLock')) {
+      e.preventDefault();
+      e.stopPropagation();
+      cm.operation(() => CodeMirror.Vim.handleKey(cm, e.key.toUpperCase()));
+      return;
+    }
+    const submit = e.key === 'Enter' && (e.ctrlKey || e.metaKey || (ta.id === 'scq' && !vimMode && !e.shiftKey));
+    if (submit) {
+      e.preventDefault(); e.stopPropagation(); action();
+    }
+  }, true);
+  return cm;
+}
+function setVim(enabled) {
+  if (vimMode === enabled) return;
+  vimMode = enabled;
+  try { localStorage.setItem('proofpad.vim', enabled ? '1' : '0'); } catch {}
+  for (const cm of editors.values()) {
+    if (!enabled) CodeMirror.Vim.handleKey(cm, '<Esc>');
+    cm.setOption('keyMap', enabled ? 'vim' : 'default');
+    cm.getWrapperElement().dataset.mode = enabled ? 'normal' : '';
+  }
+}
+function clearInput(ta) {
+  const cm = editors.get(ta);
+  if (cm) {
+    if (vimMode) CodeMirror.Vim.handleKey(cm, '<Esc>');
+    cm.setValue(''); cm.clearHistory();
+  }
+  else { ta.value = ''; ta.style.height = ''; }
+}
+function focusInput(ta) {
+  const cm = editors.get(ta);
+  if (cm) { cm.refresh(); cm.focus(); } else ta.focus({preventScroll: true});
+}
+function bindEditors() {
+  const q = $('#scq'), ctx = $('#ctxtext');
+  editorFor(q, () => $('#scask').requestSubmit());
+  editorFor(ctx, () => $('#ctxpaste').requestSubmit());
+  document.fonts?.addEventListener('loadingdone', () => {
+    for (const cm of editors.values()) cm.refresh();
+  });
+  if (window.ResizeObserver) {
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) if (entry.contentRect.width) entry.target.CodeMirror.refresh();
+    });
+    for (const cm of editors.values()) observer.observe(cm.getWrapperElement());
+  }
+}
+
+/* ---------- math format ---------- */
+let format = 'latex';
+const formatKey = name => 'proofpad.format.' + name;
+const formatName = () => format === 'typst' ? 'Typst' : 'LaTeX';
+const displayMath = body => format === 'typst' ? '$ ' + body + ' $' : '\\[ ' + body + ' \\]';
+function showFormat() {
+  const name = formatName();
+  $('#copy').textContent = 'Copy ' + name;
+  $('#ctxtext').placeholder = 'Paste ' + name + ', notes or statements of earlier results';
+  editors.get($('#ctxtext'))?.setOption('placeholder', $('#ctxtext').placeholder);
+  $('#ctxname').placeholder = 'File name, e.g. lemmas.' + (format === 'typst' ? 'typ' : 'tex');
+  $('#sctools [data-tool=text]').dataset.tip = 'Text · ' + name + ' · T';
+  $('#scsel-sheet').title = 'Copy the selection to the sheet as ' + name;
+}
+const previews = new Map(), pendingPreview = new WeakMap();
+async function fetchPreview(source) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const response = await fetch('/api/typst', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({source})});
+      if (response.status === 404) return {retry: true, error: 'Restart node server.js to enable Typst.'};
+      return await response.json();
+    } catch {
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 750 * (attempt + 1)));
+    }
+  }
+  return {retry: true, error: 'Start the scratchpad server to render Typst.'};
+}
+function renderTypst(target, src, errEl) {
+  let job = previews.get(src);
+  if (!job) {
+    if (previews.size >= 100) previews.delete(previews.keys().next().value);
+    job = fetchPreview(src);
+    previews.set(src, job);
+  }
+  pendingPreview.set(target, job);
+  target.textContent = src;
+  job.then(({image, error, retry}) => {
+    if (pendingPreview.get(target) !== job || format !== 'typst') return;
+    if (!image) {
+      if (previews.get(src) === job) previews.delete(src);
+      if (errEl) errEl.textContent = error;
+      else target.append(el('small', 'err', ' · ' + error));
+      if (retry) {
+        const button = el('button', 'btn', 'Retry');
+        button.type = 'button';
+        button.onclick = () => renderTex(target, src, errEl);
+        (errEl || target).append(' ', button);
+      }
+      return;
+    }
+    const img = el('img', 'typst-preview');
+    img.alt = src;
+    img.onload = () => { if (target.closest('.fnode')) flowQueue(); };
+    img.src = image;
+    target.replaceChildren(img);
+  });
+}
 
 /* ---------- LaTeX ---------- */
 // KaTeX can only wrap a formula after a relation or operator at its top level, so a long
@@ -584,7 +880,11 @@ function renderMath(box, tex, display) {
   try { katex.render(breakable(tex), box, opts); } catch (e) { katex.render(tex, box, opts); }
 }
 function renderTex(target, src, errEl) {
+  pendingPreview.delete(target);
+  target.classList.remove('stale');
+  if (errEl) errEl.textContent = '';
   src = src.trim();
+  if (format === 'typst' && src) { renderTypst(target, src, errEl); return true; }
   if (!src) { target.replaceChildren(); target.classList.remove('stale'); if (errEl) errEl.textContent = ''; return true; }
   if (!window.katex) { target.textContent = src; return true; }
   const tmp = document.createElement('div'), {parts, err} = parseSource(src);
@@ -766,13 +1066,13 @@ function paint(L) {
   E.rev.replaceChildren();
   const R = L.rev;
   if (R && R.f === L.tex && has) {
-    const head = {follows: 'Claude: this line holds', wrong: 'Claude: this line has an error', unsure: 'Claude: not sure about this line'}[R.v];
+    const head = {follows: 'Review: this line holds', wrong: 'Review: this line has an error', unsure: 'Review: not sure about this line'}[R.v];
     E.rev.append(el('div', 'verdict ' + R.v, head));
     if (R.note) E.rev.append(el('div', '', R.note));
     let num = null;
     if (R.a && R.b) { num = numericCheck(R.a, R.b); E.rev.append(checkNode(R.a, R.b)); }
     if (num && ((R.v === 'follows' && num.s === 'fail') || (R.v === 'wrong' && num.s === 'pass')))
-      E.rev.append(el('div', '', 'Claude and the numeric check disagree. Go by the numbers and recheck this line by hand.'));
+      E.rev.append(el('div', '', 'The review and the numeric check disagree. Go by the numbers and recheck this line by hand.'));
     const btns = el('div', 'rowbtns');
     if (R.v === 'wrong' && R.fix) { const fx = el('div', 'fix'); renderTex(fx, R.fix, null); E.rev.append(fx); }
     const dis = el('button', 'btn', 'Dismiss'); dis.type = 'button';
@@ -976,7 +1276,7 @@ function setSync() {
   if (mode === 'local' && project) t = readOnly ? 'Not saving' : savePending ? 'Saving…' : 'Saved in project';
   else if (mode === 'local') t = 'Saved on this device only';
   else if (mode === 'db') t = readOnly ? 'View only' : [...lines.values()].some(L => L.dirty) ? 'Saving…' : 'Synced';
-  syncEl.textContent = t;
+  syncEl.textContent = t; syncEl.title = t;
 }
 function notice(t) { noticeEl.textContent = t; noticeEl.hidden = !t; }
 
@@ -1051,10 +1351,10 @@ function sheetText(arr, lo, hi) {
   const from = x => x.dep && x.dep.length ? '; follows from ' + x.dep.map(num).filter(n => n > 0).map(n => `(${n})`).join(', ') : '';
   return arr.slice(lo, hi).map((x, i) => x.tex.trim() ? `(${lo + i + 1}) [${x.by === 'claude' ? 'claude' : 'person'}${from(x)}] ${x.tex.replace(/\s+/g, ' ').slice(0, 1500)}` : null).filter(Boolean).join('\n');
 }
-const SHEET_INTRO = `Each line of the sheet is LaTeX source as in a document body: text by default, math inside $...$, $$...$$, \\[...\\] or an equation environment.`;
+const sheetIntro = () => format === 'typst' ? 'Use Typst markup with $x$ for inline math and $ frac(a, b) $ for display math. Use Typst symbols such as alpha and infinity. No # commands or LaTeX.' : `Each line of the sheet is LaTeX source as in a document body: text by default, math inside $...$, $$...$$, \\[...\\] or an equation environment.`;
 // A reply that is bare math with no delimiters would otherwise render as text.
 const HAS_MATH = /\$|\\\[|\\\(|\\begin\{/;
-function asLine(s) { s = s.trim(); return s && !HAS_MATH.test(s) && /[\\^_=+]/.test(s) ? '\\[ ' + s + ' \\]' : s; }
+function asLine(s) { s = s.trim(); return s && !HAS_MATH.test(s) && /[\\^_=+]/.test(s) ? displayMath(s) : s; }
 function parseReply(text) {
   const out = {}; let cur = null;
   for (const raw of String(text).replace(/```[a-z]*/gi, '').split(/\r?\n/)) {
@@ -1076,15 +1376,16 @@ const COPY = {
   rate_limited: 'Claude is rate limited right now. Wait a little, then try again.',
   session_expired: 'Sign in to Claude again, then retry.',
   refused: 'Claude declined that request. Try wording it differently.',
-  empty_completion: 'Claude returned nothing. Try asking for a smaller step.',
+  empty_completion: 'The model returned nothing. Try asking for a smaller step.',
   prompt_too_large: 'The sheet is too long to send. Clear some old lines and retry.',
 };
 const OFF = new Set(['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed']);
 // Served by server.js: the same call shape as the artifact's sample, answered by `claude -p` on this machine.
 COPY.not_logged_in = 'Claude Code is not signed in. Run claude auth login in a terminal, then retry.';
 COPY.not_installed = 'The claude command was not found. Install Claude Code, then restart server.js.';
-COPY.backend_unreachable = 'The model server could not be reached. Check its address under Model.';
-const viaName = () => sample === localSample && backend.kind !== 'claude' ? backend.model : '';
+COPY.backend_unreachable = 'The model server could not be reached. Check its address in Settings.';
+const backendName = () => backend.kind === 'codex' ? 'Codex' : backend.model || 'Claude';
+const viaName = () => sample === localSample && backend.kind !== 'claude' ? backendName() : '';
 const codeErr = (code, msg) => Object.assign(new Error(msg || code), {code});
 async function localSample(prompt, o = {}) {
   let res;
@@ -1130,7 +1431,7 @@ function bind() {
   copyBtn.addEventListener('click', async () => {
     const text = curPath().filter(L => L.tex.trim()).map(L => L.tex.trim()).join('\n\n');
     try { await navigator.clipboard.writeText(text); copyBtn.textContent = 'Copied'; } catch (e) { copyBtn.textContent = 'Copy blocked'; }
-    setTimeout(() => { copyBtn.textContent = 'Copy LaTeX'; }, 1600);
+    setTimeout(() => { copyBtn.textContent = 'Copy ' + formatName(); }, 1600);
   });
   const clearBtn = $('#clear'); let armed = 0;
   clearBtn.addEventListener('click', () => {
@@ -1151,7 +1452,7 @@ async function loadCtx() {
   let j;
   try { const r = await fetch(projUrl('context')); if (!r.ok) throw 0; j = await r.json(); } catch (e) { ctxSay('The context folder could not be read.', true); return; }
   $('#ctxdir').textContent = j.dir;
-  ctxBtn.textContent = j.files.length ? 'Context · ' + j.files.length : 'Context';
+  ctxBtn.title = j.files.length ? 'Context · ' + j.files.length + ' files' : 'Context';
   const list = $('#ctxlist'); list.replaceChildren();
   for (const f of j.files) {
     const li = el('li'), rm = el('button', 'btn', 'Remove'); rm.type = 'button';
@@ -1179,20 +1480,32 @@ async function uploadCtx(files) {
   ctxSay(errs.join(' '), errs.length > 0); loadCtx();
 }
 function openCtx(open) {
-  ctxEl.hidden = !open; ctxBtn.setAttribute('aria-expanded', String(open));
-  if (open) loadCtx();
+  if (!open) { ctxEl.close(); return; }
+  if (!ctxEl.open) ctxEl.showModal();
+  ctxBtn.setAttribute('aria-expanded', 'true');
+  loadCtx();
 }
 function bindCtx() {
   ctxBtn.hidden = false; loadCtx();
-  ctxBtn.addEventListener('click', () => openCtx(ctxEl.hidden));
+  ctxBtn.addEventListener('click', () => openCtx(true));
+  $('#ctxclose').addEventListener('click', () => openCtx(false));
+  ctxEl.addEventListener('close', () => ctxBtn.setAttribute('aria-expanded', 'false'));
   $('#ctxfile').addEventListener('change', e => { uploadCtx([...e.target.files]); e.target.value = ''; });
   $('#ctxpaste').addEventListener('submit', async e => {
     e.preventDefault();
     const text = $('#ctxtext').value;
     if (!text.trim()) { ctxSay('Paste something to save first.'); return; }
-    let name = $('#ctxname').value.trim() || 'pasted-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.tex';
-    if (!/\.[a-z0-9]+$/i.test(name)) name += '.tex';
-    try { await saveCtx(name, text); $('#ctxtext').value = ''; $('#ctxname').value = ''; ctxSay('Saved ' + name + '.'); } catch (err) { ctxSay(err.message, true); }
+    const ext = format === 'typst' ? '.typ' : '.tex';
+    let name = $('#ctxname').value.trim() || 'pasted-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + ext;
+    if (!/\.[a-z0-9]+$/i.test(name)) name += ext;
+    const originalName = $('#ctxname').value;
+    try {
+      await saveCtx(name, text);
+      if ($('#ctxtext').value === text && $('#ctxname').value === originalName) {
+        clearInput($('#ctxtext')); $('#ctxname').value = '';
+      }
+      ctxSay('Saved ' + name + '.');
+    } catch (err) { ctxSay(err.message, true); }
     loadCtx();
   });
   // Files dropped anywhere on the page go to the context folder instead of opening in the tab.
@@ -1200,7 +1513,7 @@ function bindCtx() {
   window.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); ctxEl.classList.add('over'); });
   window.addEventListener('dragleave', e => { if (!e.relatedTarget) ctxEl.classList.remove('over'); });
   window.addEventListener('drop', e => { if (!hasFiles(e)) return; e.preventDefault(); ctxEl.classList.remove('over'); uploadCtx([...e.dataTransfer.files]); });
-  window.addEventListener('focus', () => { if (!ctxEl.hidden) loadCtx(); });
+  window.addEventListener('focus', () => { if (ctxEl.open) loadCtx(); });
 }
 
 /* ---------- ink ---------- */
@@ -1314,7 +1627,7 @@ function objTable(V) {
 }
 const OBJ_FORMS = 'NEW: O<n> ;; role ;; symbol ;; statement ;; uses O<a>, O<b> ;; why\nSET: O<n> ;; statement ;; uses O<a> ;; why\nDROP: O<n>';
 const objRules = () => `- Objects are what the proof names and comes back to. Roles: given (the objects and hypotheses it starts from), goal (what is to be shown), def (something defined along the way), choice (something the proof chooses: epsilon, delta, N, a partition, a subsequence), claim (a fact proved along the way, such as a bound or an inequality), theorem (a theorem or nontrivial known result the proof invokes). Routine algebra adds no object.
-- NEW adds an object. Number new objects from O${nextN()} up. symbol is the object's name, not a statement: LaTeX math with no dollar signs (\\delta, f, x_n, N_1), or a short plain name for a theorem or claim ("Triangle inequality", "key bound"), or a hyphen for a hypothesis or goal with no name of its own. statement is one line in the sheet's format, text with math inside $...$; for a theorem, its statement as it is used here. why is at most 8 plain words, or a hyphen.
+- NEW adds an object. Number new objects from O${nextN()} up. symbol is the object's name, not a statement: ${formatName()} math with no dollar signs (${format === 'typst' ? 'delta' : '\\delta'}, f, x_n, N_1), or a short plain name for a theorem or claim ("Triangle inequality", "key bound"), or a hyphen for a hypothesis or goal with no name of its own. statement is one line in the sheet's format, text with math inside $...$; for a theorem, its statement as it is used here. why is at most 8 plain words, or a hyphen.
 - SET records that the line changes an object already in the table: a tighter bound, a new choice of delta, epsilon replaced by epsilon/2. Give the full new statement. Never add a second object for one already in the table.
 - uses lists the objects it is built from or depends on. A claim obtained by applying a theorem uses the theorem and the objects it was applied to. Write a hyphen for none.
 - DROP removes an object only when the line withdraws it.
@@ -1323,7 +1636,7 @@ function buildObjPrompt(targets, p) {
   const V = objViews(p), ks = targets.map(L => p.indexOf(L) + 1);
   const hi = Math.min(p.length, Math.max(...ks) + 3), lo = Math.max(0, Math.min(...ks) - 40);
   const table = objTable(V), which = ks.length === 1 ? `line (${ks[0]})` : 'lines ' + ks.map(k => `(${k})`).join(', ');
-  return `You keep the table of objects for a proof that someone is working out on a scratch sheet. ${SHEET_INTRO}\n\nSHEET\n${sheetText(p, lo, hi) || '(empty)'}\n\nOBJECTS\n${table || '(none yet)'}\n\nTASK\nUpdate the table for ${which}.${table ? '' : ' The first lines usually state the problem: take the givens and the goal from them.'} If an object's history already names one of these lines, that line has been edited since: correct the object with SET or DROP rather than adding another. Record only what ${which} ${ks.length === 1 ? 'does' : 'do'}.\n\nRULES\n${objRules()}\n- Before the updates for each line, write AT: (k) naming that line.\n\nReply with only lines of these forms, or the single word NONE if nothing changes:\nAT: (k)\n${OBJ_FORMS}`;
+  return `You keep the table of objects for a proof that someone is working out on a scratch sheet. ${sheetIntro()}\n\nSHEET\n${sheetText(p, lo, hi) || '(empty)'}\n\nOBJECTS\n${table || '(none yet)'}\n\nTASK\nUpdate the table for ${which}.${table ? '' : ' The first lines usually state the problem: take the givens and the goal from them.'} If an object's history already names one of these lines, that line has been edited since: correct the object with SET or DROP rather than adding another. Record only what ${which} ${ks.length === 1 ? 'does' : 'do'}.\n\nRULES\n${objRules()}\n- Before the updates for each line, write AT: (k) naming that line.\n\nReply with only lines of these forms, or the single word NONE if nothing changes:\nAT: (k)\n${OBJ_FORMS}`;
 }
 const dash = s => { s = String(s == null ? '' : s).trim(); return /^(-|–|—|none|n\/a)$/i.test(s) ? '' : s; };
 const bareSym = s => dash(s).replace(/^\$+|\$+$/g, '').replace(/^\\\(|\\\)$/g, '').trim().slice(0, 200);
@@ -1424,7 +1737,6 @@ function objQueue() { if (!objRaf) objRaf = requestAnimationFrame(() => { objRaf
 function setObjOpen(on) {
   objOpen = !!on; $('#objs').hidden = !objOpen; document.body.classList.toggle('objopen', objOpen);
   $('#objbtn').setAttribute('aria-expanded', String(objOpen));
-  placeViews();
   try { localStorage.setItem(LS_OBJ, objOpen ? '1' : '0'); } catch (e) {}
   renderObjs();
 }
@@ -1434,6 +1746,7 @@ function symInto(box, o, def) {
   if (!s || (def != null && flat(def) === flat(s))) return;   // a symbol that only repeats the statement
   // A name in words ("Triangle inequality") is text; anything else is read as math.
   if (!s.includes('\\') && (o.role === 'theorem' || /[A-Za-z]{3,}\s+[A-Za-z]/.test(s))) { box.textContent = s; return; }
+  if (format === 'typst') { renderTex(box, '$' + s + '$', null); return; }
   try { katex.render(s, box, {throwOnError: true, strict: 'ignore'}); } catch (e) { box.textContent = s; }
 }
 // (2) → (5) → (7): where the object came from and each line that changed it; each jumps to its line.
@@ -1532,7 +1845,7 @@ function bindObjs() {
 const scView = $('#scview'), scCanvas = $('#sccanvas'), scWorld = $('#scworld'), scSelEl = $('#scsel');
 const scBlocks = new Map();   // block id -> {el, m, tex, by}
 const LS_SCV = () => 'proofpad.scview:' + (project || '');
-let scOn = false, scRaf = 0, scv = {x: 80, y: 60, k: 1}, scTool = 'none', scSel = null, scDrag = null, scEdit = null;
+let scOn = false, scRaf = 0, scv = {x: 80, y: 112, k: 1}, scTool = 'none', scSel = null, scDrag = null, scEdit = null;
 let scSpace = false, scBusy = null, scTap = null, scLog = [], scChatKey;
 const scPointers = new Map(), scUndo = [], scRedo = [];
 function cleanSc(d) {
@@ -1586,10 +1899,17 @@ const scViewport = () => ({x: -scv.x / scv.k, y: -scv.y / scv.k, w: scView.clien
 function scQueue() { if (scOn && !scRaf) scRaf = requestAnimationFrame(() => { scRaf = 0; renderScratch(); }); }
 let srcRaf = 0;
 function srcQueue() { if (!srcRaf) srcRaf = requestAnimationFrame(() => { srcRaf = 0; srcSync(); }); }
+function drawGrid(surface, camera) {
+  let step = 24 * camera.k;
+  while (step > 0 && step < 14) step *= 2;
+  while (Number.isFinite(step) && step > 42) step /= 2;
+  surface.style.backgroundSize = step + 'px ' + step + 'px';
+  surface.style.backgroundPosition = (camera.x - step / 2) + 'px ' + (camera.y - step / 2) + 'px';
+}
 function scApplyView() {
   scWorld.style.transform = `translate(${scv.x}px,${scv.y}px) scale(${scv.k})`;
-  scView.style.backgroundSize = `${24 * scv.k}px ${24 * scv.k}px`;
-  scView.style.backgroundPosition = `${scv.x}px ${scv.y}px`;
+  drawGrid(scView, scv);
+  positionEditor();
   $('#sc-pct').textContent = Math.round(scv.k * 100) + '%';
 }
 let scViewTimer = 0;
@@ -1616,20 +1936,9 @@ function scSyncBlocks() {
       B.ck = ckKey; const old = B.el.querySelector('.ck'); if (old) old.remove();
       if (ckKey) B.el.insertBefore(checkNode(it.ck.a, it.ck.b), B.m.nextSibling);
     }
-    const one = scSel && scSel.ids.size === 1 && scSel.ids.has(it.id) && !editing;
+    B.el.classList.toggle('editing', !!editing);
     B.el.classList.toggle('sel', !!(scSel && scSel.ids.has(it.id)) && !editing);
-    let bar = B.el.querySelector('.sbbar');
-    if (one && !bar) B.el.append(scBlockBar(it));
-    else if (!one && bar) bar.remove();
   }
-}
-function scBlockBar(it) {
-  const bar = el('div', 'sbbar');
-  const mk = (t, f) => { const b = el('button', 'btn', t); b.type = 'button'; b.addEventListener('click', e => { e.stopPropagation(); f(); }); bar.append(b); };
-  mk('Edit', () => scStartEdit(it.id));
-  mk('Add to sheet', () => scToSheet([it.id]));
-  mk('Delete', () => { scSnap(); dropSc(it.id); scSel = null; });
-  return bar;
 }
 function scColor(by) { return getComputedStyle(document.documentElement).getPropertyValue(by === 'claude' ? '--pen' : '--ink').trim() || '#16202b'; }
 function scCtx() {
@@ -1653,28 +1962,77 @@ function scDrawSel() {
   const r = scSel && scSel.rect;
   scSelEl.hidden = !r;
   if (r) Object.assign(scSelEl.style, {transform: `translate(${r.x}px,${r.y}px)`, width: r.w + 'px', height: r.h + 'px'});
-  // A box selection holding work gets its own bar, just above the box, in screen pixels.
-  const bar = $('#scselbar'), show = !!(r && scSel.ids.size && !scDrag);
-  bar.hidden = !show;
-  if (show) { bar.style.left = Math.max(4, scv.x + r.x * scv.k) + 'px'; bar.style.top = Math.max(4, scv.y + r.y * scv.k - 36) + 'px'; }
+  const bar = $('#scselbar'), items = selectedItems();
+  bar.hidden = !items.length || !!scDrag || !!scEdit;
+  if (bar.hidden) return;
+  $('#scsel-edit').hidden = items.length !== 1 || items[0].t !== 'tex';
+  const {x0,x1,y0,y1} = scBounds(items);
+  if (!hitsRect({x0,x1,y0,y1}, scViewport())) { bar.hidden = true; return; }
+  const x = scv.x + (x0 + x1) * scv.k / 2 - bar.offsetWidth / 2;
+  const y = scv.y + y0 * scv.k - bar.offsetHeight - 10;
+  const top = $('#scratchdock').offsetHeight + 28;
+  const bottom = $('#scask').offsetTop - bar.offsetHeight - 8;
+  bar.style.left = Math.max(6, Math.min(x, scView.clientWidth - bar.offsetWidth - 6)) + 'px';
+  bar.style.top = Math.max(top, Math.min(bottom, y >= top ? y : scv.y + y1 * scv.k + 10)) + 'px';
 }
+function selectedItems() {
+  return scSel ? [...scSel.ids].map(id => scr.get(id)).filter(Boolean) : [];
+}
+function scBounds(items) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const it of items) {
+    const b = scBox(it);
+    x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0);
+    x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
+  }
+  return {x0, y0, x1, y1};
+}
+function scSelect(ids) {
+  scSel = ids.size ? {ids, rect: null} : null;
+  scQueue();
+}
+function scTranslate(it, dx, dy) {
+  if (it.t === 'tex') { it.x += dx; it.y += dy; }
+  else {
+    for (let i = 0; i < it.s.length; i += 3) { it.s[i] += dx; it.s[i+1] += dy; }
+    delete it.b;
+  }
+}
+function scDuplicate(items, offset) {
+  const ids = new Set();
+  for (const it of items) {
+    const copy = cleanSc({...scDoc(it), id: scId()});
+    scTranslate(copy, offset, offset);
+    ids.add(copy.id); scr.set(copy.id, copy);
+    if (offset) saveSc(copy);
+  }
+  scSelect(ids);
+  return [...ids];
+}
+const canvasScale = k => Math.min(8, Math.max(.05, k));
 function scZoomAt(sx, sy, f) {
-  const k = Math.min(4, Math.max(0.2, scv.k * f));
+  const k = canvasScale(scv.k * f);
   scv.x = sx - (sx - scv.x) * k / scv.k; scv.y = sy - (sy - scv.y) * k / scv.k; scv.k = k;
   scSaveView(); scQueue();
 }
-function scFit() {
-  const its = [...scr.values()]; if (!its.length) return;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const it of its) { const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
-  const W = scView.clientWidth, H = scView.clientHeight - 120;
-  const k = Math.min(1.5, Math.max(0.2, Math.min((W - 80) / (x1 - x0), (H - 80) / (y1 - y0))));
-  scv = {k, x: (W - (x1 - x0) * k) / 2 - x0 * k, y: 40 - y0 * k};
+function scFit(selection = false) {
+  const its = selection ? selectedItems() : [...scr.values()];
+  if (!its.length) return;
+  const {x0,y0,x1,y1} = scBounds(its);
+  const top = $('#scratchdock').offsetHeight + 32;
+  const W = scView.clientWidth, H = Math.max(80, scView.clientHeight - top - $('#scask').offsetHeight - 24);
+  const k = canvasScale(Math.min(selection ? 4 : 1.5, (W - 64) / (x1 - x0), (H - 48) / (y1 - y0)));
+  scv = {k, x: (W - (x1 - x0) * k) / 2 - x0 * k, y: top + (H - (y1 - y0) * k) / 2 - y0 * k};
   scSaveView(); scQueue();
 }
 function scOpen() {
-  if (scChatKey !== project) { scChatKey = project; scChatLoad(); }
-  try { const v = JSON.parse(localStorage.getItem(LS_SCV()) || 'null'); if (v && isFinite(v.x) && isFinite(v.y) && v.k > 0) scv = v; } catch (e) {}
+  if (scChatKey !== project) {
+    scChatKey = project; scChatLoad();
+    try {
+      const v = JSON.parse(localStorage.getItem(LS_SCV()) || 'null');
+      if (v && [v.x, v.y, v.k].every(Number.isFinite) && v.k > 0) scv = {...v, k: canvasScale(v.k)};
+    } catch {}
+  }
   renderScratch();
 }
 
@@ -1699,28 +2057,56 @@ function scUndoStep(redo) {
 }
 
 /* scratch: typing */
+function positionEditor() {
+  if (!scEdit) return;
+  const {panel, id} = scEdit, it = scr.get(id);
+  if (!it || !panel) return;
+  const top = Math.min($('#scratchdock').offsetHeight + 28, Math.max(8, scView.clientHeight - 120));
+  const bottom = $('#scask').offsetTop - 12;
+  panel.style.setProperty('--editor-room', Math.max(52, bottom - top - 36) + 'px');
+  panel.style.left = Math.max(12, Math.min(scView.clientWidth - panel.offsetWidth - 12, scv.x + it.x * scv.k)) + 'px';
+  panel.style.top = Math.max(top, Math.min(bottom - panel.offsetHeight, scv.y + it.y * scv.k)) + 'px';
+}
 function scStartEdit(id, fresh) {
   scEndEdit();
   const it = scr.get(id), B = scBlocks.get(id); if (!it || !B) return;
   if (!fresh) scSnap();
-  scEdit = {id, fresh}; scSel = null;
+  const panel = el('div', 'sc-editor');
+  scView.append(panel);
+  scEdit = {id, fresh, panel}; scSel = null;
+  scQueue();
   const ta = document.createElement('textarea'); ta.value = it.tex; ta.spellcheck = false;
-  ta.setAttribute('aria-label', 'LaTeX for this block'); ta.placeholder = 'Text, with math in $…$ or \\[…\\]';
-  B.el.append(ta); B.m.hidden = true; B.el.classList.remove('sel');
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; };
+  ta.setAttribute('aria-label', formatName() + ' for this block'); ta.placeholder = format === 'typst' ? 'Text, with math in $…$ or $ … $' : 'Text, with math in $…$ or \\[…\\]';
+  panel.append(ta); B.el.classList.add('editing');
+  positionEditor();
+  if (window.ResizeObserver) {
+    scEdit.observer = new ResizeObserver(positionEditor);
+    scEdit.observer.observe(panel);
+  }
+  const cm = editorFor(ta, scEndEdit);
+  const field = cm ? cm.getWrapperElement() : ta;
+  scEdit.ta = ta;
+  const fit = () => {
+    if (!cm) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 2 + 'px'; }
+  };
   ta.addEventListener('input', () => { it.tex = ta.value.slice(0, 4000); fit(); });
-  ta.addEventListener('keydown', e => {
-    if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); scEndEdit(); }
-    e.stopPropagation();
-  });
-  ta.addEventListener('blur', () => setTimeout(() => { if (scEdit && scEdit.id === id && document.activeElement !== ta) scEndEdit(); }, 0));
-  fit(); ta.focus({preventScroll: true}); setTimeout(() => { if (document.activeElement !== ta && scEdit && scEdit.id === id) ta.focus({preventScroll: true}); }, 0);
+  // Moving into a Vim command bar is still editing the same block. A delayed
+  // blur from an old instance must never close a newly opened editor.
+  field.addEventListener('focusout', () => setTimeout(() => {
+    if (scEdit?.ta === ta && !field.contains(document.activeElement) && document.hasFocus()) scEndEdit();
+  }, 0));
+  fit();
+  focusInput(ta);
 }
 function scEndEdit() {
   if (!scEdit) return;
-  const {id, fresh} = scEdit; scEdit = null;
+  const {id, fresh, ta, panel, observer} = scEdit; scEdit = null;
+  observer?.disconnect();
   const it = scr.get(id), B = scBlocks.get(id);
-  if (B) { const ta = B.el.querySelector('textarea'); if (ta) ta.remove(); B.tex = null; }
+  editors.get(ta)?.toTextArea();
+  editors.delete(ta);
+  panel.remove();
+  if (B) { B.el.classList.remove('editing'); B.tex = null; }
   if (!it) return;
   if (!it.tex.trim()) { if (fresh) { scr.delete(id); scQueue(); } else dropSc(id); return; }
   if (fresh) { scr.delete(id); scSnap(); scr.set(id, it); }   // undo takes the new block away
@@ -1728,6 +2114,19 @@ function scEndEdit() {
 }
 
 /* scratch: pointer */
+// Test the actual line segments, including long strokes with few sampled points.
+function inkAt(w) {
+  const radius = 5 / scv.k;
+  for (const it of [...scr.values()].reverse()) {
+    if (it.t !== 'ink' || !hitsRect(scBox(it), {x:w.x-radius,y:w.y-radius,w:2*radius,h:2*radius})) continue;
+    const s = it.s;
+    for (let i = 0; i < s.length; i += 3) {
+      const j = Math.max(0, i-3), dx = s[i]-s[j], dy = s[i+1]-s[j+1];
+      const t = Math.max(0, Math.min(1, ((w.x-s[j])*dx + (w.y-s[j+1])*dy) / (dx*dx + dy*dy || 1)));
+      if (Math.hypot(w.x-s[j]-t*dx, w.y-s[j+1]-t*dy) <= radius + s[i+2]/2) return it.id;
+    }
+  }
+}
 function scEraseAt(w) {
   const r = 8 / scv.k;
   for (const it of [...scr.values()]) {
@@ -1739,11 +2138,20 @@ function scEraseAt(w) {
   }
 }
 function bindScratch() {
+  // Mouse users can pan immediately after clicking a tool. Keep keyboard
+  // focus on the button for people navigating the dock with Tab.
+  for (const dock of document.querySelectorAll('.dock')) {
+    dock.addEventListener('click', e => {
+      if (e.detail && e.target.closest('button')) (scOn ? scView : fview).focus({preventScroll: true});
+    });
+  }
   for (const b of $('#sctools').querySelectorAll('button')) b.addEventListener('click', () => scSetTool(b.dataset.tool));
   scSetTool('none');
   scView.addEventListener('pointerdown', e => {
-    if (e.target.closest('.scask, button, textarea')) return;
+    if (e.target.closest('.scask, button, textarea, .sc-editor')) return;
     e.preventDefault();
+    if (e.button === 2 && e.pointerType !== 'pen') return;
+    scView.focus({preventScroll: true});
     const p = scPt(e), w = scW(p);
     scView.setPointerCapture(e.pointerId); scPointers.set(e.pointerId, p);
     if (scPointers.size === 2) {   // two fingers: pinch and pan
@@ -1754,7 +2162,7 @@ function bindScratch() {
     if (scEdit) scEndEdit();
     const pen = e.pointerType === 'pen', eraserEnd = e.button === 5 || (e.buttons & 32) !== 0;
     if (e.pointerType === 'touch' || e.button === 1 || scSpace || scTool === 'hand') { scDrag = {type: 'pan', sx: e.clientX, sy: e.clientY, vx: scv.x, vy: scv.y}; scView.classList.add('panning'); return; }
-    if (scTool === 'none') { scView.releasePointerCapture(e.pointerId); scPointers.delete(e.pointerId); return; }   // pointer: touching down does nothing
+    if (scTool === 'none' && pen) { scView.releasePointerCapture(e.pointerId); scPointers.delete(e.pointerId); return; }   // pointer: touching down does nothing
     if (eraserEnd || scTool === 'erase' || (pen && e.button === 2)) { scDrag = {type: 'erase'}; scEraseAt(w); return; }
     if (scTool === 'pen') {
       const it = {id: scId(), t: 'ink', s: [Math.round(w.x), Math.round(w.y), penP(e)], by: 'you'};
@@ -1762,22 +2170,27 @@ function bindScratch() {
       const c = scCtx(); c.fillStyle = c.strokeStyle = scColor('you'); inkStrokeOn(c, it.s);
       return;
     }
-    const blk = e.target.closest('.sb'), bid = blk && blk.dataset.id;
+    const bid = e.target.closest('.sb')?.dataset.id;
     if (scTool === 'text') {
       if (bid) { scStartEdit(bid); return; }
       const it = {id: scId(), t: 'tex', x: Math.round(w.x), y: Math.round(w.y - 12), tex: '', by: 'you', via: ''};
       scr.set(it.id, it); scSyncBlocks(); scStartEdit(it.id, true); return;
     }
-    // Select: a block or the selection moves; elsewhere a box is drawn.
-    if (bid && scTap && scTap.id === bid && e.timeStamp - scTap.t < 400) { scTap = null; scStartEdit(bid); return; }
-    if (bid) scTap = {id: bid, t: e.timeStamp};
-    const inSel = scSel && (bid ? scSel.ids.has(bid) : scSel.rect && w.x >= scSel.rect.x && w.x <= scSel.rect.x + scSel.rect.w && w.y >= scSel.rect.y && w.y <= scSel.rect.y + scSel.rect.h);
-    if (bid && !inSel) scSel = {ids: new Set([bid]), rect: null};
-    if (bid || inSel) {
-      const ids = [...scSel.ids];
-      scDrag = {type: 'move', w0: w, ids, orig: ids.map(id => { const it = scr.get(id); return it.t === 'tex' ? {x: it.x, y: it.y} : {s: it.s.slice()}; }), rect0: scSel.rect && Object.assign({}, scSel.rect), moved: false};
-    } else { scSel = null; scDrag = {type: 'box', w0: w}; }
-    scQueue();
+    const hit = bid || (scTool === 'none' && inkAt(w));
+    if (bid && !e.shiftKey && !e.altKey && scTap?.id === bid && e.timeStamp - scTap.t < 380) {
+      scTap = null; scStartEdit(bid); return;
+    }
+    scTap = bid && !e.shiftKey && !e.altKey ? {id: bid, t: e.timeStamp} : null;
+    const ids = new Set(scSel?.ids);
+    if (hit) {
+      if (e.shiftKey && ids.has(hit)) { ids.delete(hit); scSelect(ids); return; }
+      if (!e.shiftKey && !ids.has(hit)) ids.clear();
+      ids.add(hit); scSelect(ids);
+      scDrag = {type: 'move', w0: w, ids: [...ids], copy: e.altKey, dx: 0, dy: 0};
+    } else {
+      scDrag = {type: 'box', w0: w, base: e.shiftKey ? ids : new Set()};
+      scSelect(scDrag.base);
+    }
   });
   scView.addEventListener('pointermove', e => {
     if (!scPointers.has(e.pointerId) || !scDrag) return;
@@ -1785,7 +2198,7 @@ function bindScratch() {
     const d = scDrag;
     if (d.type === 'pinch' && scPointers.size >= 2) {
       const [a, b] = [...scPointers.values()], mid = {sx: (a.sx + b.sx) / 2, sy: (a.sy + b.sy) / 2};
-      scv.k = Math.min(4, Math.max(0.2, d.k0 * Math.hypot(a.sx - b.sx, a.sy - b.sy) / d.d0));
+      scv.k = canvasScale(d.k0 * Math.hypot(a.sx - b.sx, a.sy - b.sy) / d.d0);
       scv.x = mid.sx - d.w.x * scv.k; scv.y = mid.sy - d.w.y * scv.k; scQueue();
     } else if (d.type === 'pan') { scv.x = d.vx + e.clientX - d.sx; scv.y = d.vy + e.clientY - d.sy; scQueue(); }
     else if (d.type === 'erase') scEraseAt(scW(p));
@@ -1799,82 +2212,129 @@ function bindScratch() {
       }
     } else if (d.type === 'box') {
       const w = scW(p);
-      scSel = {ids: new Set(), rect: {x: Math.min(d.w0.x, w.x), y: Math.min(d.w0.y, w.y), w: Math.abs(w.x - d.w0.x), h: Math.abs(w.y - d.w0.y)}};
-      scDrawSel();
+      const rect = {x: Math.min(d.w0.x, w.x), y: Math.min(d.w0.y, w.y), w: Math.abs(w.x - d.w0.x), h: Math.abs(w.y - d.w0.y)};
+      const ids = new Set(d.base);
+      for (const it of scr.values()) if (inRect(it, rect)) ids.add(it.id);
+      scSel = {ids, rect}; scQueue();
     } else if (d.type === 'move') {
-      const w = scW(p), dx = Math.round(w.x - d.w0.x), dy = Math.round(w.y - d.w0.y);
-      if (!d.moved && Math.abs(dx) + Math.abs(dy) < 3) return;
-      if (!d.moved) { d.moved = true; scSnap(); }
-      d.ids.forEach((id, i) => {
-        const it = scr.get(id), o = d.orig[i]; if (!it) return;
-        if (it.t === 'tex') { it.x = o.x + dx; it.y = o.y + dy; }
-        else { for (let j = 0; j < it.s.length; j += 3) { it.s[j] = o.s[j] + dx; it.s[j + 1] = o.s[j + 1] + dy; } delete it.b; }
-      });
-      if (d.rect0) scSel.rect = Object.assign({}, d.rect0, {x: d.rect0.x + dx, y: d.rect0.y + dy});
-      scQueue();
+      const w = scW(p);
+      let dx = Math.round(w.x - d.w0.x), dy = Math.round(w.y - d.w0.y);
+      if (!d.moved && Math.hypot(dx,dy) * scv.k < 3) return;
+      if (!d.moved) {
+        d.moved = true; scTap = null; scSnap();
+        if (d.copy) d.ids = scDuplicate(selectedItems(), 0);
+      }
+      if (e.shiftKey) {
+        if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0;
+      }
+      for (const it of selectedItems()) scTranslate(it, dx-d.dx, dy-d.dy);
+      d.dx = dx; d.dy = dy; scQueue();
     }
   });
   const end = e => {
     if (!scPointers.has(e.pointerId)) return;
     scPointers.delete(e.pointerId);
     const d = scDrag; if (!d) return;
-    if (d.type === 'pinch') { if (!scPointers.size) { scDrag = null; scSaveView(); } return; }
+    if (d.type === 'pinch') { if (!scPointers.size) { scDrag = null; scView.classList.remove('panning'); scSaveView(); scQueue(); } return; }
     scDrag = null; scView.classList.remove('panning');
     if (d.type === 'pan') scSaveView();
     else if (d.type === 'ink') { scr.delete(d.it.id); scSnap(); scr.set(d.it.id, d.it); saveSc(d.it); }
     else if (d.type === 'box') {
       const r = scSel && scSel.rect;
-      if (!r || r.w * scv.k < 6 || r.h * scv.k < 6) scSel = null;
-      else { scSel.ids = new Set([...scr.values()].filter(it => inRect(it, r)).map(it => it.id)); }
-      scQueue();
-    } else if (d.type === 'move' && d.moved) for (const id of d.ids) { const it = scr.get(id); if (it) saveSc(it); }
+      scSelect(!r || r.w * scv.k < 3 || r.h * scv.k < 3 ? d.base : scSel.ids);
+    } else if (d.type === 'move' && d.moved) {
+      for (const it of selectedItems()) saveSc(it);
+    }
+    scQueue();
   };
   scView.addEventListener('pointerup', end);
   scView.addEventListener('pointercancel', end);
-  scView.addEventListener('contextmenu', e => { if (!e.target.closest('.scask, textarea')) e.preventDefault(); });
+  scView.addEventListener('contextmenu', e => { if (!e.target.closest('.scask, textarea, .CodeMirror')) e.preventDefault(); });
   scView.addEventListener('wheel', e => {
-    if (e.target.closest('.scask')) return;
+    if (e.target.closest('.scask, .sc-editor')) return;
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) { const p = scPt(e); scZoomAt(p.sx, p.sy, Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)); }
-    else { scv.x -= e.deltaX; scv.y -= e.deltaY; scSaveView(); scQueue(); }
+    else { scv.x -= e.shiftKey ? e.deltaX || e.deltaY : e.deltaX; if (!e.shiftKey) scv.y -= e.deltaY; scSaveView(); scQueue(); }
   }, {passive: false});
   const SC_KEYS = {v: 'none', f: 'pen', e: 'erase', t: 'text', s: 'select', h: 'hand'};
   document.addEventListener('keydown', e => {
-    if (!scOn || e.target.closest('input, textarea, select')) return;
-    const k = e.key.toLowerCase();
-    if ((e.metaKey || e.ctrlKey) && k === 'z') { e.preventDefault(); scUndoStep(e.shiftKey); }
+    if ((!scOn && !flowOn) || scEdit || e.defaultPrevented || e.isComposing || e.target.isContentEditable ||
+        e.target.closest('input, textarea, select, dialog, .CodeMirror') || document.querySelector('.CodeMirror-focused')) return;
+    const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+    const surface = scOn ? scView : fview;
+    if (e.key === ' ' && !mod && !e.target.closest('button:focus-visible, a:focus-visible')) {
+      e.preventDefault(); scSpace = true; surface.classList.add('spacepan'); return;
+    }
+    if (scDrag || drag || e.altKey) return;
+    if (!mod && e.shiftKey && ['Digit0','Digit1','Digit2'].includes(e.code)) {
+      e.preventDefault();
+      if (e.code === 'Digit1') scOn ? scFit() : fit();
+      if (e.code === 'Digit2' && scOn) scFit(true);
+      if (e.code === 'Digit0') (scOn ? scZoomAt : zoomAt)(surface.clientWidth / 2, surface.clientHeight / 2, 1 / (scOn ? scv.k : view.k));
+      return;
+    }
+    if (!mod && ['+', '=', '-'].includes(k)) {
+      e.preventDefault();
+      (scOn ? scZoomAt : zoomAt)(surface.clientWidth / 2, surface.clientHeight / 2, k === '-' ? .8 : 1.25);
+      return;
+    }
+    if (!scOn) return;
+    if (mod && k === 'a') {
+      e.preventDefault(); scSetTool('none'); scSelect(new Set(scr.keys())); return;
+    }
+    if (scSel?.ids.size) {
+      if (mod && k === 'd') {
+        e.preventDefault(); scSnap(); scDuplicate(selectedItems(), 16); return;
+      }
+      const step = e.shiftKey ? 10 : 1;
+      const delta = {ArrowLeft:[-step,0], ArrowRight:[step,0], ArrowUp:[0,-step], ArrowDown:[0,step]}[e.key];
+      if (!mod && delta) {
+        e.preventDefault(); if (!e.repeat) scSnap();
+        for (const it of selectedItems()) { scTranslate(it, ...delta); saveSc(it); }
+        return;
+      }
+      const [it] = selectedItems();
+      if (e.key === 'Enter' && scSel.ids.size === 1 && it?.t === 'tex') {
+        e.preventDefault(); scStartEdit(it.id); return;
+      }
+    }
+    if (mod && k === 'z') { e.preventDefault(); scUndoStep(e.shiftKey); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && scSel && scSel.ids.size) { e.preventDefault(); scSnap(); for (const id of scSel.ids) dropSc(id); scSel = null; }
     else if (e.key === 'Escape') { scSel = null; scQueue(); }
-    else if (e.key === ' ' && !scSpace) { e.preventDefault(); scSpace = true; scView.classList.add('spacepan'); }
-    else if (e.metaKey || e.ctrlKey || e.altKey) return;
+    else if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
     else if (k === 'u' || k === 'r') { e.preventDefault(); scUndoStep(k === 'r'); }
     else if (SC_KEYS[k]) scSetTool(SC_KEYS[k]);
   });
-  document.addEventListener('keyup', e => { if (e.key === ' ') { scSpace = false; scView.classList.remove('spacepan'); } });
+  const releasePan = () => { scSpace = false; scView.classList.remove('spacepan'); fview.classList.remove('spacepan'); };
+  document.addEventListener('keyup', e => { if (e.key === ' ') releasePan(); }, true);
+  window.addEventListener('blur', releasePan);
   $('#sc-undo').addEventListener('click', () => scUndoStep(false));
   $('#sc-redo').addEventListener('click', () => scUndoStep(true));
   $('#sc-in').addEventListener('click', () => scZoomAt(scView.clientWidth / 2, scView.clientHeight / 2, 1.25));
   $('#sc-out').addEventListener('click', () => scZoomAt(scView.clientWidth / 2, scView.clientHeight / 2, 0.8));
-  $('#sc-fit').addEventListener('click', scFit);
+  $('#sc-fit').addEventListener('click', () => scFit());
   const clr = $('#sc-clear'); let armed = 0;
   clr.addEventListener('click', () => {
-    if (!armed) { clr.textContent = 'Erase everything?'; armed = setTimeout(() => { armed = 0; clr.textContent = 'Clear canvas'; }, 4000); return; }
-    clearTimeout(armed); armed = 0; clr.textContent = 'Clear canvas';
+    if (!armed) { clr.dataset.armed = ''; clr.dataset.tip = 'Click again to erase everything'; armed = setTimeout(() => { armed = 0; delete clr.dataset.armed; clr.dataset.tip = 'Clear canvas'; }, 4000); return; }
+    clearTimeout(armed); armed = 0; delete clr.dataset.armed; clr.dataset.tip = 'Clear canvas';
     scSnap(); for (const id of [...scr.keys()]) dropSc(id); scSel = null;
     scStatus('Canvas cleared. Undo brings it back.');
+  });
+  $('#scsel-edit').addEventListener('click', () => {
+    const [it] = selectedItems(); if (it?.t === 'tex') scStartEdit(it.id);
   });
   $('#scsel-sheet').addEventListener('click', () => { if (scSel && scSel.ids.size) scToSheet([...scSel.ids]); });
   $('#scsel-del').addEventListener('click', () => { if (!scSel) return; scSnap(); for (const id of scSel.ids) dropSc(id); scSel = null; scQueue(); });
   $('#scchat').addEventListener('click', () => { scChatOpen($('#sclog').hidden); if (!$('#sclog').hidden && !scBusy) scStatus(''); });
   try { scChatOpen(localStorage.getItem('proofpad.scchatopen') === '1'); } catch (e) {}
   const q = $('#scq');
-  q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = q.scrollHeight + 'px'; });
-  q.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#scask').requestSubmit(); } });
+  if (!window.CodeMirror) q.addEventListener('input', () => { q.style.height = 'auto'; q.style.height = q.scrollHeight + 'px'; });
   $('#scask').addEventListener('submit', e => {
     e.preventDefault();
     if (scBusy) { scBusy.abort(); return; }
-    const v = q.value.trim(); if (!v) { q.focus(); return; }
-    scAskClaude(v.slice(0, 1500));
+    const v = q.value.trim(); if (!v) { focusInput(q); return; }
+    if (v.length > 1500) { scStatus('Questions can be up to 1,500 characters.', true); return; }
+    scAskClaude(v);
   });
   if (window.ResizeObserver) new ResizeObserver(() => scQueue()).observe(scView);
 }
@@ -1882,14 +2342,14 @@ function scSetTool(t) {
   scTool = t; scEndEdit();
   for (const b of $('#sctools').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.tool === t));
   scView.className = 'fview scview tool-' + t + (scSpace ? ' spacepan' : '');
-  if (t !== 'select' && scSel) { scSel = null; scQueue(); }
+  if (!['none','select','hand'].includes(t) && scSel) { scSel = null; scQueue(); }
 }
 function scStatus(t, bad, working, who) {
   const e = $('#scstat'); e.replaceChildren(); e.classList.toggle('bad', !!bad);
   if (!t || (who && !working && !$('#sclog').hidden)) return;   // with the chat open, Claude's words are already there
   if (working) e.append(el('span', 'dot'));
   if (who) e.append(el('span', 'who', who));
-  const m = el('span'); if (who && !working) renderTex(m, t, null); else m.textContent = t;
+  const m = el('span'); if (who && !working) renderReply(m, t); else m.textContent = t;
   e.append(m);
 }
 
@@ -1907,7 +2367,7 @@ function mergeTex(parts) {
   if (parts.length === 1) return parts[0];
   const inner = t => { const m = t.trim().match(/^(?:\\\[([\s\S]*)\\\]|\$\$([\s\S]*)\$\$|\\\(([\s\S]*)\\\)|\$([^$]*)\$)$/); return m ? (m[1] ?? m[2] ?? m[3] ?? m[4]).trim() : null; };
   const ins = parts.map(inner);
-  if (ins.every(x => x != null)) return '\\[ ' + ins.join(' ') + ' \\]';
+  if (ins.every(x => x != null)) return displayMath(ins.join(' '));
   return parts.map((t, i) => ins[i] != null ? '$' + ins[i] + '$' : t.trim()).join(' ');
 }
 const rowItems = ids => ids.map(id => scr.get(id)).filter(it => it && it.t === 'tex').sort((a, b) => a.x - b.x);
@@ -2008,7 +2468,7 @@ async function scToSheet(ids, replace) {
   const order = (a, b) => scBox(a).y0 - scBox(b).y0 || scBox(a).x0 - scBox(b).x0;
   const ink = its.filter(it => it.t === 'ink' && it.by === 'you'), texs = its.filter(it => it.t === 'tex').sort(order);
   if (!ink.length) {
-    if (!texs.length) { scStatus('Only Claude\'s marks are selected; there is nothing to copy.', true); return; }
+    if (!texs.length) { scStatus('Only the model\'s marks are selected; there is nothing to copy.', true); return; }
     const fresh = texs.filter(it => !lineOf(it.id));
     if (!fresh.length) { const L = lineOf(texs[0].id); scStatus('Already on the sheet' + (L ? ' as line (' + (curPath().indexOf(L) + 1) + ')' : '') + '. Edit the block and the line follows.'); return; }
     const where = scSheetAppend(scRows(fresh).map(r => Object.assign(rowLine(r.its), {src: {ids: r.its.map(it => it.id), g: 'g' + newId(), sig: ''}})));
@@ -2030,19 +2490,19 @@ async function scToSheet(ids, replace) {
     for (const it of row.its) {
       const b = scBox(it);
       if (it.t === 'ink') { if (ink && b.x0 - ink.x1 < 60) ink.x1 = Math.max(ink.x1, b.x1); else parts.push(ink = {x0: b.x0, x1: b.x1}); }
-      else { ink = null; parts.push(`${label.get(it.id)} [${it.by === 'claude' ? 'Claude' : 'person'}] (x ${X(b.x0)}-${X(b.x1)})`); }
+      else { ink = null; parts.push(`${label.get(it.id)} [${it.by === 'claude' ? 'assistant' : 'person'}] (x ${X(b.x0)}-${X(b.x1)})`); }
     }
     return `Row ${i + 1} (y ${Math.round((row.y0 - r.y) * pic.k)}-${Math.round((row.y1 - r.y) * pic.k)}): ` + parts.map(q => typeof q === 'string' ? q : `handwriting (x ${X(q.x0)}-${X(q.x1)})`).join(', then ');
   }).join('\n');
   const p = curPath(), body = sheetText(p, Math.max(0, p.length - 30), p.length), table = objTable();
-  const prompt = `You are copying part of a person's scratch canvas into their linear sheet, the clean write-up of their proof. ${SHEET_INTRO}\n\n` +
+  const prompt = `You are copying part of a person's scratch canvas into their linear sheet, the clean write-up of their proof. ${sheetIntro()}\n\n` +
     (body ? `SHEET SO FAR\n${body}\n\n` : '') + (table ? `OBJECTS\n${table}\n\n` : '') +
     `The image is the work they selected: their handwriting in black${blocks.length ? ', and typed blocks drawn as labelled boxes whose content is:\n' + blocks.map(([l, it]) => `${l}: ${it.tex.replace(/\s+/g, ' ').slice(0, 1500)}`).join('\n') : ''}.\n\n` +
     `ROWS\nThe page grouped the selection into rows by position, each left to right:\n${rowText}\n\n` +
     `TASK\nWrite this work out as lines to add at the end of the sheet, in reading order (top to bottom, left to right).\n\nRULES\n` +
     `- Transcribe exactly what is written. Do not correct mistakes, finish anything or add steps: a wrong sign stays wrong. Copy a typed block's content from its text above, not from the picture.\n` +
     `- Each row is one LINE, read left to right, with its handwriting and typed blocks joined in that order: handwriting ending in "=" (or another relation) with a block to its right is one line, the handwriting followed by the block's content. If the block repeats the left side already written, do not repeat it. Split a row only if it clearly holds two separate statements; a chain continued on the next row may join it.\n` +
-    `- Lines are in the sheet's format: text, math inside $...$, or a line that is only math as \\[ ... \\].\n` +
+    `- Lines are in the sheet's format: text, math inside $...$, or a line that is only math as ${displayMath("...")}.\n` +
     `- Begin each LINE with the rows it covers in brackets: LINE [1]: ... or LINE [2,3]: ...\n` +
     `- Read unclear marks the way the sheet and the objects use them. Scribbled-out writing is deleted. Circles, arrows and underlines are not text.\n` +
     `- If something cannot be read with confidence, give your best reading and name it in NOTE (at most 15 words); otherwise NOTE is a hyphen.\n\n` +
@@ -2088,13 +2548,29 @@ function scChatAdd(q, out) {
   try { localStorage.setItem(LS_SCCHAT(), JSON.stringify(scLog)); } catch (e) {}
   scChatRender();
 }
+// A full Typst paragraph is a single wide SVG. Wrap prose as normal browser
+// text and keep only the math in images, at its original scale.
+function renderReply(target, text) {
+  if (format !== 'typst') return renderTex(target, text, null);
+  const prose = s => target.append(s.replace(/\\\$/g, '$'));
+  let start = 0;
+  for (const match of text.matchAll(/(?<!\\)\$(?:\\[\s\S]|[^$\\])+\$/g)) {
+    prose(text.slice(start, match.index));
+    const math = match[0];
+    const span = el('span', /^\$\s[\s\S]*\s\$$/.test(math) ? 'chatmath display' : 'chatmath');
+    renderTex(span, math, null);
+    target.append(span);
+    start = match.index + math.length;
+  }
+  prose(text.slice(start));
+}
 function scChatRender() {
   const box = $('#sclog'); box.replaceChildren();
   for (const x of scLog) {
     const you = el('div', 'msg you'); you.append(el('b', '', 'You')); you.append(x.q); box.append(you);
     const c = el('div', 'msg claude'), t = el('span');
     c.append(el('b', '', (x.via || 'Claude') + (x.ask ? ' asks' : '')));
-    if (x.say) renderTex(t, x.say, null); else t.textContent = x.wrote || x.marks ? '(answered on the canvas)' : '(no answer)';
+    if (x.say) renderReply(t, x.say); else t.textContent = x.wrote || x.marks ? '(answered on the canvas)' : '(no answer)';
     c.append(t); box.append(c);
   }
   box.scrollTop = box.scrollHeight;
@@ -2114,8 +2590,8 @@ function scRegion() {
     for (const id of scSel.ids) { const it = scr.get(id); if (!it) continue; const b = scBox(it); x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1); }
     if (x0 < Infinity) return {x: x0 - 60, y: y0 - 60, w: x1 - x0 + 120, h: y1 - y0 + 120};
   }
-  const v = scViewport(), bottom = 110 / scv.k;   // leave out the strip under the prompt box
-  return {x: v.x, y: v.y, w: v.w, h: Math.max(100, v.h - bottom)};
+  const v = scViewport();
+  return {x: v.x, y: v.y, w: v.w, h: Math.max(100, $('#scask').offsetTop / scv.k)};
 }
 // Trim a region to the work inside it, keeping some empty space to the right and below for Claude's answer.
 function scCrop(r) {
@@ -2157,7 +2633,7 @@ function scPrompt(instr, r, pic, blocks, sel) {
   const p = curPath(), body = sheetText(p, Math.max(0, p.length - 40), p.length), table = objTable();
   const log = scLog.slice(-4).map(x => `Person: ${x.q}\nYou${x.ask ? ' (asking)' : ''}: ${[x.say, x.wrote && '[wrote on the canvas: ' + x.wrote + ']'].filter(Boolean).join(' ') || '(nothing)'}`).join('\n');
   const what = sel ? 'the part of the canvas the person selected' : 'the part of the canvas the person is looking at';
-  return `You are working with a person on a free-form scratch canvas for a proof: they write by hand and type LaTeX anywhere, and you answer on the same canvas by placing short LaTeX blocks and, when it helps, drawing circles and arrows.\n\n` +
+  return `You are working with a person on a free-form scratch canvas for a proof: they write by hand and type ${formatName()} anywhere, and you answer on the same canvas by placing short ${formatName()} blocks and, when it helps, drawing circles and arrows. ${sheetIntro()}\n\n` +
     (pic.img ? `The image shows ${what}: ${pic.W}x${pic.H} pixels, x to the right and y down from the top-left corner. Their handwriting is black; your earlier writing and marks are magenta. Typed blocks are drawn as outlined boxes with a label; their content is below.\n\n`
       : `There is no image: ${what} holds only typed blocks, listed below with their boxes in a ${pic.W}x${pic.H} pixel frame, x to the right and y down from the top-left corner. Use the same frame for your answer.\n\n`) +
     `TYPED BLOCKS${pic.img ? ' IN THE IMAGE' : ''}\n${list || '(none)'}\n\n` +
@@ -2168,7 +2644,7 @@ function scPrompt(instr, r, pic, blocks, sel) {
     `RULES\n- The person drives the proof; you are their calculator and checker. Do exactly what the request asks and nothing more: do not continue the proof, add steps, give examples or suggest directions unless asked.\n` +
     `- On the canvas write math, not prose. A BLOCK is the result itself: an expression, an equation or inequality, a corrected line. At most a two- or three-word label may go with it ("cross term", "should be"). No sentences or explanations on the canvas. One block is usually enough.\n` +
     `- When the request is to finish something the person wrote that ends in "=" (or another relation) with the right side missing, put the BLOCK on that same line, just right of the relation (its y the top of that written line), and write only the missing right side, not the left side again.\n` +
-    `- BLOCK x y gives the block's top-left corner in image pixels: beside the work it is about, in empty space, never on top of writing. Its lines are in this format: math inside $...$, or a line that is only math as \\[ ... \\]. No numbered environments.\n` +
+    `- BLOCK x y gives the block's top-left corner in image pixels: beside the work it is about, in empty space, never on top of writing. Its lines are in this format: math inside $...$, or a line that is only math as ${displayMath("...")}. No numbered environments.\n` +
     `- MARK x y w h draws a circle around the box at x,y of size w by h, for instance around a mistake; often a circle and the corrected term are the whole answer. ARROW x1 y1 x2 y2 draws an arrow from the first point to the second. Use them only when they make the answer clearer.\n` +
     `- Words go in SAY, which is shown in a side chat, not on the canvas: at most 3 short sentences, and only what the person needs, such as how you read unclear handwriting, a condition the result needs, or exactly where an error is. Leave SAY out when the math speaks for itself. If the request is a question in words ("why…?"), answer in SAY and write no block.\n` +
     `- If you cannot answer with one short block and at most 3 sentences, or you would have to assume something the canvas does not show (which expression is meant, what a symbol stands for, a condition not stated), do not guess and draw nothing: reply only with ASK, one short clarifying question. A long answer is a sign you are jumping ahead or assuming.\n` +
@@ -2245,10 +2721,14 @@ async function scAskClaude(instr) {
     const res = await sample(scPrompt(instr, r, pic, blocks, sel), Object.assign({signal: ctl.signal, modelTier: tier, cache: false}, pic.img ? {images: [pic.img]} : {}));
     const out = scParse(res.text);
     const drew = out.blocks.length || out.marks.length || out.arrows.length;
-    if (!drew && !out.note) { scStatus('Claude\'s reply was empty. Try again.', true); return; }
+    if (!drew && !out.note) { scStatus('The reply was empty. Try again.', true); return; }
     scChatAdd(instr, out);
-    $('#scq').value = ''; $('#scq').style.height = '';
-    if (out.ask) { scChatOpen(true); scStatus(''); setTimeout(() => $('#scq').focus(), 0); return; }   // Claude asks first
+    if ($('#scq').value.trim() === instr) clearInput($('#scq'));
+    if (out.ask) {
+      scChatOpen(true); scStatus('');
+      if (scOn && !scEdit && !document.querySelector('dialog[open]') && document.activeElement === $('#scgo')) focusInput($('#scq'));
+      return;
+    }   // Claude asks first
     if (!drew) { scStatus(out.note, false, false, viaName() || 'Claude'); return; }   // an answer in words only
     scSnap();
     const toW = (x, y) => ({x: r.x + x / pic.k, y: r.y + y / pic.k});
@@ -2280,17 +2760,17 @@ async function scAskClaude(instr) {
     else if (OFF.has(code)) { sample = null; sampleState = 'off'; updateToolbar(); scStatus('Claude is not available in this view.', true); }
     else if (code === 'rate_limited' && e.reason === 'usage_limit') scStatus('You have reached your Claude usage limit for now.', true);
     else if (code === 'backend_error') scStatus('The model server said: ' + (e.message || 'an error'), true);
-    else scStatus(COPY[code] || 'The connection to Claude dropped. Try again.', true);
+    else scStatus(COPY[code] || 'The connection dropped. Try again.', true);
   } finally { scBusy = null; $('#scgo').textContent = 'Ask'; }
 }
 
 /* ---------- object graph ---------- */
 // The objects as boxes on a pan-and-zoom canvas. An arrow A → B means B is built from A, labelled with
 // the line where that happened; arrows from theorems are dashed. o.g is a box's place once dragged.
-const flowEl = $('#flow'), fview = $('#fview'), fworld = $('#fworld'), fpaths = $('#fpaths'), flowBtn = $('#flowbtn');
+const flowEl = $('#flow'), fview = $('#fview'), fworld = $('#fworld'), fpaths = $('#fpaths');
 const fnodes = new Map();   // object id -> {el, tag, sym, m, foot, hist, key, x, y, w, h}
 const LS_VIEW = 'proofpad.flowview', GAP = 56;
-let flowOn = false, flowRaf = 0, view = {x: 40, y: 40, k: 1}, viewSaved = false, drag = null, lastTap = null;
+let flowOn = false, flowRaf = 0, view = {x: 40, y: 88, k: 1}, viewSaved = false, drag = null, lastTap = null;
 const pointers = new Map();
 try { const v = JSON.parse(localStorage.getItem(LS_VIEW) || 'null'); if (v && isFinite(v.x) && isFinite(v.y) && v.k > 0) { view = v; viewSaved = true; } } catch (e) {}
 const fmsg = t => { $('#fmsg').textContent = t; if (t) setTimeout(() => { if ($('#fmsg').textContent === t) $('#fmsg').textContent = ''; }, 4000); };
@@ -2306,7 +2786,7 @@ function makeNode(o) {
 }
 function fillNode(n, v, idx) {
   const o = v.o, open = histOpen.has(o.id);
-  const key = JSON.stringify([o.role, o.sym, o.n, v.hist.map(h => [h.def, h.why, lineNo(idx, h.line)]), open]);
+  const key = JSON.stringify([format, o.role, o.sym, o.n, v.hist.map(h => [h.def, h.why, lineNo(idx, h.line)]), open]);
   if (key === n.key) return;
   n.key = key;
   n.el.className = 'fnode r-' + o.role + (o.role === 'goal' ? ' goal' : '');
@@ -2375,8 +2855,7 @@ function drawEdges(V) {
 }
 function applyView() {
   fworld.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
-  fview.style.backgroundSize = `${24 * view.k}px ${24 * view.k}px`;
-  fview.style.backgroundPosition = `${view.x}px ${view.y}px`;
+  drawGrid(fview, view);
   $('#fz-pct').textContent = Math.round(view.k * 100) + '%';
 }
 let viewTimer = 0;
@@ -2391,11 +2870,11 @@ function fit() {
   const ns = [...fnodes.values()]; if (!ns.length) return;
   const x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y));
   const x1 = Math.max(...ns.map(n => n.x + n.w)), y1 = Math.max(...ns.map(n => n.y + n.h));
-  const W = fview.clientWidth, H = fview.clientHeight;
+  const W = fview.clientWidth, H = fview.clientHeight - 72;
   // A long chain fitted whole would be unreadable, so fitting stops at half size and shows the top.
   const k = clampK(Math.max(0.5, Math.min(1.25, (W - 64) / (x1 - x0), (H - 64) / (y1 - y0))));
   view.k = k; view.x = (W - (x1 - x0) * k) / 2 - x0 * k;
-  view.y = (y1 - y0) * k > H - 64 ? 32 - y0 * k : (H - (y1 - y0) * k) / 2 - y0 * k;
+  view.y = 72 + Math.max(32, (H - (y1 - y0) * k) / 2) - y0 * k;
   applyView(); saveView();
 }
 const local = e => { const r = fview.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; };
@@ -2403,6 +2882,7 @@ const toWorld = p => ({x: (p.x - view.x) / view.k, y: (p.y - view.y) / view.k});
 function bindFlow() {
   fview.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;   // history toggles, line links
+    fview.focus({preventScroll: true});
     fview.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, local(e));
     if (pointers.size === 2) {
@@ -2411,7 +2891,7 @@ function bindFlow() {
       drag = {type: 'pinch', d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, k0: view.k, w: toWorld(mid)};
       return;
     }
-    const node = e.target.closest('.fnode');
+    const node = !scSpace && e.button !== 1 && e.target.closest('.fnode');
     if (node) {
       const n = fnodes.get(node.dataset.id);
       drag = {type: 'node', id: node.dataset.id, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y, moved: false};
@@ -2442,7 +2922,7 @@ function bindFlow() {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
     const d = drag; if (!d) return;
-    if (d.type === 'pinch') { if (!pointers.size) { drag = null; saveView(); } return; }
+    if (d.type === 'pinch') { if (!pointers.size) { drag = null; fview.classList.remove('panning'); saveView(); } return; }
     drag = null; fview.classList.remove('panning');
     if (d.type === 'pan') saveView();
     else if (d.type === 'node' && d.moved) { const o = objs.get(d.id), n = fnodes.get(d.id); if (o && n) { o.g = {x: n.x, y: n.y}; saveObj(o); } }
@@ -2459,7 +2939,7 @@ function bindFlow() {
     e.preventDefault();
     // A mouse wheel notch is about 100; trackpad pinches send small steps. Capping keeps a notch near 25%.
     if (e.ctrlKey || e.metaKey) { const p = local(e); zoomAt(p.x, p.y, Math.exp(-Math.max(-25, Math.min(25, e.deltaY)) * 0.01)); }
-    else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); saveView(); }
+    else { view.x -= e.shiftKey ? e.deltaX || e.deltaY : e.deltaX; if (!e.shiftKey) view.y -= e.deltaY; applyView(); saveView(); }
   }, {passive: false});
   const center = f => zoomAt(fview.clientWidth / 2, fview.clientHeight / 2, f);
   $('#fz-in').addEventListener('click', () => center(1.25));
@@ -2470,20 +2950,17 @@ function bindFlow() {
     renderFlow(); fit();
   });
   window.addEventListener('hashchange', route);
-  window.addEventListener('resize', placeViews);
 }
-// The graph and Lean views start where the header ends, which moves when the header rewraps.
-function placeViews() { const top = document.querySelector('.top').getBoundingClientRect().bottom + 'px'; for (const e of [flowEl, $('#leanv'), $('#scratch')]) e.style.setProperty('--flow-top', top); }
 // Four views share the header: the sheet (with the object table), the scratch canvas (#scratch), the
 // object graph (#flow) and Lean (#lean).
 function setView(v) {
   if (v === 'lean' && $('#leanbtn').hidden) v = 'sheet';
   flowOn = v === 'flow'; leanOn = v === 'lean'; scOn = v === 'scratch';
   flowEl.hidden = !flowOn; $('#leanv').hidden = !leanOn; $('#scratch').hidden = !scOn; $('#work').hidden = v !== 'sheet';
-  flowBtn.textContent = flowOn ? 'Sheet' : 'Graph'; flowBtn.href = flowOn ? '#' : '#flow';
-  $('#scbtn').textContent = scOn ? 'Sheet' : 'Scratch'; $('#scbtn').href = scOn ? '#' : '#scratch';
-  $('#leanbtn').textContent = leanOn ? 'Sheet' : 'Lean'; $('#leanbtn').href = leanOn ? '#' : '#lean';
-  placeViews();
+  for (const link of document.querySelectorAll('.views a')) {
+    if ((link.hash.slice(1) || 'sheet') === v) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   // The object table sits beside the sheet, the graph or the scratch canvas.
   const objsEl = $('#objs');
   if (flowOn) $('#fbody').append(objsEl); else if (scOn) $('#scbody').append(objsEl); else if (objsEl.parentNode !== $('#work')) $('#work').append(objsEl);
@@ -2560,10 +3037,10 @@ function leanAttemptChanged() { if (leanOn && leanKey !== leanAttempt() && !lean
 async function leanFormalize() {
   if (leanCtl) return;
   const p = curPath();
-  const payload = {lines: p.map((L, i) => ({k: i + 1, id: L.id, tex: L.tex})).filter(l => l.tex.trim())};
+  const payload = {format, backend: backend.kind, lines: p.map((L, i) => ({k: i + 1, id: L.id, tex: L.tex})).filter(l => l.tex.trim())};
   if (!payload.lines.length) { $('#leanverdict').textContent = 'Write the argument on the sheet first.'; return; }
   leanCtl = new AbortController();
-  $('#leanrun').hidden = false; $('#leanstatus').textContent = 'Starting Claude…'; $('#leango').disabled = $('#leancheck').disabled = true;
+  $('#leanrun').hidden = false; $('#leanstatus').textContent = backend.kind === 'codex' ? 'Starting Codex…' : 'Starting Claude…'; $('#leango').disabled = $('#leancheck').disabled = true;
   $('#leanverdict').textContent = '';
   try {
     const r = await fetch(leanUrl(), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), signal: leanCtl.signal});
@@ -2604,18 +3081,24 @@ function bindLean() {
 
 /* ---------- model choice (served by server.js only) ---------- */
 const LS_BACKEND = 'proofpad.backend', modelDlg = $('#modeldlg');
-try { const b = JSON.parse(localStorage.getItem(LS_BACKEND) || 'null'); if (b && ['ollama', 'openai'].includes(b.kind) && b.url && b.model) backend = b; } catch (e) {}
+try { const b = JSON.parse(localStorage.getItem(LS_BACKEND) || 'null'); if (b?.kind === 'codex') backend = {kind: 'codex'}; else if (b && ['ollama', 'openai'].includes(b.kind) && b.url && b.model) backend = b; } catch (e) {}
 function showBackend() {
   const other = backend.kind !== 'claude';
-  $('#modelbtn').textContent = other ? backend.model : 'Claude';
-  $('#modelbtn').title = other ? backend.url : 'Claude, with your subscription';
+  $('#modelbtn').title = backendName() + ' · ' + formatName();
   // Fast and Careful choose between Claude models; another server has the one model it was given.
-  document.querySelector('.seg').hidden = other;
+  $('#tiers').hidden = other;
 }
 const mkind = () => (modelDlg.querySelector('input[name="mk"]:checked') || {}).value || 'claude';
+let modelRequest = 0;
 function syncModelForm() {
+  modelRequest++;
+  $('#mlist').replaceChildren();
   const k = mkind();
-  $('#mfields').hidden = k === 'claude';
+  $('#merr').textContent = '';
+  $('#tiers').hidden = k !== 'claude';
+  $('#mcodex').hidden = k !== 'codex';
+  $('#mfields').hidden = k === 'claude' || k === 'codex';
+  $('#murl').disabled = $('#mfields').hidden;
   $('#mkeyrow').hidden = k !== 'openai';
   $('#murl').placeholder = k === 'ollama' ? 'http://127.0.0.1:11434' : 'http://192.168.1.20:8080';
 }
@@ -2628,10 +3111,12 @@ async function loadTools() {
     + (errs.length ? ' Not working: ' + errs.join('; ') + '.' : '');
 }
 async function loadModels(quiet) {
+  const request = ++modelRequest;
   const k = mkind(), url = $('#murl').value.trim() || (k === 'ollama' ? 'http://127.0.0.1:11434' : '');
   if (!url) { if (!quiet) $('#merr').textContent = 'Enter the server address first.'; return; }
-  const r = await fetch('/api/models', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind: k, url, key: $('#mkey').value})}).catch(() => null);
+  const r = await fetch('/api/models', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({kind: k, url, key: k === 'openai' ? $('#mkey').value : undefined})}).catch(() => null);
   const j = r ? await r.json().catch(() => ({})) : {};
+  if (request !== modelRequest || !modelDlg.open) return;
   const list = $('#mlist'); list.replaceChildren();
   if (!r || !r.ok || !Array.isArray(j.models)) { if (!quiet) $('#merr').textContent = 'No model list from ' + url + '. Check the address and that the server is running.'; return; }
   for (const m of j.models) { const o = el('option'); o.value = m; list.append(o); }
@@ -2639,21 +3124,40 @@ async function loadModels(quiet) {
   $('#merr').textContent = quiet ? '' : j.models.length + (j.models.length === 1 ? ' model found.' : ' models found.');
 }
 function bindModels() {
+  $('#mcodex').before($('#tiers'));
   showBackend(); $('#modelbtn').hidden = false;
+  const form = $('#modelform');
+  const formatHelp = () => {
+    $('#formathelp').textContent = form.elements.format.value === 'typst'
+      ? 'Use $frac(a, b)$ for inline math or $ a/b $ for display math. Typst commands starting with # are disabled.'
+      : 'Use $\\frac{a}{b}$ for inline math or \\[ a/b \\] for display math.';
+  };
+  form.querySelectorAll('[name=format]').forEach(input => input.addEventListener('change', formatHelp));
   $('#modelbtn').addEventListener('click', () => {
     modelDlg.querySelector(`input[value="${backend.kind}"]`).checked = true;
     $('#murl').value = backend.url || ''; $('#mmodel').value = backend.model || ''; $('#mkey').value = backend.key || '';
     $('#mtools').checked = backend.tools !== false;
-    $('#merr').textContent = ''; syncModelForm(); modelDlg.showModal(); loadTools();
-    if (backend.kind !== 'claude') loadModels(true);
+    $('#vim-mode').checked = vimMode;
+    $('#vim-mode').disabled = !vimAvailable;
+    if (!vimAvailable) $('#vimhelp').textContent = 'Run npm install and restart node server.js to enable Vim mode.';
+    form.elements.format.value = format;
+    formatHelp();
+    syncModelForm();
+    modelDlg.showModal();
+    modelDlg.querySelector('input[name="mk"]:checked').focus();
+    if (!$('#mfields').hidden) { loadTools(); loadModels(true); }
   });
-  modelDlg.querySelectorAll('input[name="mk"]').forEach(r => r.addEventListener('change', () => { syncModelForm(); if (mkind() !== 'claude') loadModels(true); }));
+  modelDlg.querySelectorAll('input[name="mk"]').forEach(r => r.addEventListener('change', () => {
+    syncModelForm();
+    if (!$('#mfields').hidden) { loadTools(); loadModels(true); }
+  }));
+  $('#murl').addEventListener('input', () => { modelRequest++; $('#mlist').replaceChildren(); });
   $('#mload').addEventListener('click', () => loadModels(false));
   $('#mcancel').addEventListener('click', () => modelDlg.close());
   $('#modelform').addEventListener('submit', e => {
     e.preventDefault();
     const k = mkind();
-    if (k === 'claude') backend = {kind: 'claude'};
+    if (k === 'claude' || k === 'codex') backend = {kind: k};
     else {
       const url = $('#murl').value.trim() || (k === 'ollama' ? 'http://127.0.0.1:11434' : ''), model = $('#mmodel').value.trim();
       if (!/^https?:\/\/./i.test(url)) { $('#merr').textContent = 'The address should start with http:// or https://.'; return; }
@@ -2662,6 +3166,15 @@ function bindModels() {
       if (!$('#mtools').checked) backend.tools = false;
     }
     try { localStorage.setItem(LS_BACKEND, JSON.stringify(backend)); } catch (err) {}
+    setVim($('#vim-mode').checked);
+    if (format !== form.elements.format.value) {
+      format = form.elements.format.value;
+      try { localStorage.setItem(formatKey(project), format); } catch {}
+      showFormat();
+      for (const L of lines.values()) paint(L);
+      for (const B of scBlocks.values()) B.tex = null;
+      objQueue(); scQueue(); leanQueue(); scChatRender(); scStatus('');
+    }
     showBackend(); modelDlg.close();
   });
 }
@@ -2681,6 +3194,8 @@ async function startProject() {
   if (!list.length) { notice('The projects folder could not be read. Lines are kept in this browser for now.'); startLocal(browserSheet()); return; }
   const want = new URLSearchParams(location.search).get('p');
   project = (list.find(p => p.name === want) || list[0]).name;
+  try { if (localStorage.getItem(formatKey(project)) === 'typst') format = 'typst'; } catch {}
+  showFormat(); showBackend();
   if (want !== project) { const u = new URL(location.href); u.searchParams.set('p', project); history.replaceState(null, '', u.href); }
   document.title = project + ' · Proof scratchpad';
   let saved = null;
@@ -2736,14 +3251,19 @@ function bindProjects() {
     const r = projDlgMode === 'new'
       ? await fetch('/api/projects', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})}).catch(() => null)
       : await fetch(projUrl(''), {method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name})}).catch(() => null);
-    if (r && r.ok) { projDlg.close(); goProject(name); return; }
+    if (r && r.ok) {
+      if (projDlgMode === 'rename') {
+        try { localStorage.setItem(formatKey(name), format); localStorage.removeItem(formatKey(project)); } catch {}
+      }
+      projDlg.close(); goProject(name); return;
+    }
     err.textContent = r && r.status === 409 ? 'A project with that name already exists.' : 'That did not work. Check that server.js is running.';
   });
 }
 
 /* ---------- start ---------- */
 async function init() {
-  bind(); bindFlow(); bindObjs(); bindScratch();
+  bind(); bindFlow(); bindObjs(); bindScratch(); bindEditors();
   try { setTier(localStorage.getItem(LS_TIER)); } catch (e) { setTier('default'); }
   const c = window.claude;
   if (!c || typeof c.use !== 'function') {

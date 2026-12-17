@@ -1,14 +1,30 @@
 # Proof scratchpad
 
 Work out a proof on a free-form canvas, by hand with a pen or tablet or in
-typed LaTeX, and ask Claude for the small parts: an expansion, a
+typed LaTeX or Typst, and ask Claude or Codex for the small parts: an expansion, a
 simplification, a check. You choose which work goes onto the sheet, a
 numbered, read-only outline of the proof that feeds the objects table, the
-graph and Lean. Claude's rewrites are tested at random numbers where possible.
+graph and Lean. Suggested rewrites are tested at random numbers where possible.
 
 Open `index.html` in a browser for the canvas and sheet. Claude steps and
 syncing work when the page runs as a claude.ai artifact; see `CLAUDE.md` for
 why, and for the project notes.
+
+**Use your ChatGPT subscription.** Install the Codex CLI, choose **Sign in with
+ChatGPT** during login, and start the local server.
+
+    npm install --omit=dev
+    codex login
+    node server.js
+
+Open http://127.0.0.1:8765/, open **Settings** in the header, select **Codex,
+with your ChatGPT subscription** and save. The choice is remembered in this
+browser. The desktop app has its own model setting. No API key is needed.
+
+The server runs ephemeral Codex sessions with the CLI default model and
+ignores user config. Codex can run read-only commands to consult reference
+files and receives canvas images for handwriting. For Lean it runs with
+workspace write access in the project's formal folder. Use trusted projects.
 
 To get Claude steps on your own computer with your Claude subscription, sign in
 to Claude Code once and run the local server:
@@ -17,6 +33,23 @@ to Claude Code once and run the local server:
     node server.js
 
 Then open http://127.0.0.1:8765/.
+
+**Math format.** In **Settings**, choose LaTeX (default) or Typst. The choice
+is saved per project in this browser and controls previews, model prompts,
+and the Copy button. Switching reinterprets existing source without converting
+it. For Typst, install the `typst` CLI on the server's PATH. Use `$frac(a,b)$`
+for inline math or `$ a/b $` for display math. Previews support text and math.
+The server rejects `#` commands, including imports and file reads.
+
+**Vim mode.** Install dependencies once with `npm install --omit=dev` for
+the browser version. Start or restart `node server.js` and enable **Settings →
+Vim mode**. Canvas text blocks, the question box and context notes use CodeMirror.
+Press `i` to insert or `Shift+A` to append at the end of the current line.
+`Esc` keeps focus in the box and returns Vim to Normal mode. Backspace
+deletes backward in Normal mode and deletes the selection in Visual mode.
+Use `⌘ Enter` or
+`Ctrl Enter` to finish a block, submit a question or save the context note.
+With Vim off, Enter sends a question and Shift+Enter adds a line.
 
 **As an app.** `npm install`, then `npm run app` runs it in its own window, or
 `npm run package` builds `dist/Proof Scratchpad-darwin-arm64/Proof Scratchpad.app`
@@ -42,7 +75,7 @@ step before answering. Deleting a project means deleting its folder.
 
 Opened straight from disk (no server), the page keeps one sheet in the browser.
 
-**Other models.** **Model** in the header switches the steps from Claude to a
+**Other models.** **Settings** in the header switches the steps from Claude to a
 model on an Ollama server or any OpenAI-compatible server (llama.cpp, vLLM,
 LM Studio, …) at any address, for example `http://127.0.0.1:11434` or
 `http://192.168.1.20:8080`. Load list fetches the server's models. With
@@ -55,14 +88,14 @@ definitions in your files.
 Tools for those models come from MCP servers, configured the way Claude Desktop
 does it. Copy `mcp.example.json` to `mcp.json` (git-ignored, since it may hold
 keys) and edit it. The example has Brave web search (needs a free Brave Search
-API key) and page fetching. Restart the server; the Model dialog lists the tools it found and can
+API key) and page fetching. Restart the server; Settings lists the tools it found and can
 turn them off. Only stdio servers (`command`, `args`, `env`) are supported.
 The model decides whether to use a tool, and small models often do not:
 qwen2.5 (7B) never called one in testing. Models trained for tool use
 (qwen3, llama3.1 and up) are the ones to try.
 
 **Lean.** With a Lean + Mathlib workspace in `lean/` (see below), **Lean** in
-the header opens its own page (`#lean`) that formalizes the sheet: Claude
+the header opens its own page (`#lean`) that formalizes the sheet. Codex (when selected) or Claude
 writes a theorem with one step per sheet line, compiling against Mathlib until
 it checks, and the server compiles the result again so the verdict (proved,
 some steps `sorry`, or errors) is Lean's. The page lists the sheet's lines
@@ -95,9 +128,9 @@ and changed it. The table is read-only: to change an object, change the work
 on the canvas. **Rebuild** reads the whole sheet again.
 
 **Scratch** is the working page, and the only place you write: an unbounded canvas where you write with the
-pen and type LaTeX anywhere (Text tool, click and type), in any order. Ask
+pen and type LaTeX or Typst anywhere (Text tool, click and type), in any order. Ask
 Claude in the box at the bottom. It looks at what is on screen, or at what you
-selected with the Select tool, and answers on the canvas itself: short LaTeX
+selected with the Select tool, and answers on the canvas itself: short math
 blocks placed beside your work, and circles and arrows in its own color. Any
 explanation goes to the **Chat** panel, not the canvas, and if a request can't
 be answered briefly Claude asks you a question instead of guessing. A rewrite
@@ -112,6 +145,16 @@ drag or two-finger scroll pans, and ⌘ + scroll zooms. Questions about
 handwriting need `node server.js`, since Claude reads it as a picture (cropped
 to the work and at most 1000 px a side); questions about typed work only are
 sent as text.
+
+**Canvas controls.** Press `V` to select and move blocks or strokes. Shift-click
+to change the selection or drag a box around multiple items. Double-click a
+text block to edit it. The editor stays at a readable size as the canvas zooms.
+Use the arrow keys to nudge by one unit, or hold Shift for ten. Option/Alt-drag
+or ⌘/Ctrl+D duplicates a selection.
+
+Pan with Space-drag, the middle mouse button or a two-finger scroll. Hold
+⌘/Ctrl while scrolling to zoom at the pointer. Shift+1 fits the drawing,
+Shift+2 fits the selection and Shift+0 returns to 100%.
 
 **Graph** shows the objects as boxes on a canvas. An arrow means "built from"
 and is labelled with the line where that happened; arrows from theorems are
